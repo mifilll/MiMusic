@@ -81,7 +81,7 @@ private struct LibraryView: View {
             }
             .navigationTitle("MiMusic")
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button { showingImporter = true } label: { Image(systemName: "plus") }
                 }
             }
@@ -122,7 +122,7 @@ private struct TrackRow: View {
                 ZStack {
                     RoundedRectangle(cornerRadius: 9).fill(.white.opacity(0.09))
                     Image(systemName: isCurrent ? "waveform" : "music.note")
-                        .foregroundStyle(isCurrent ? .white : .secondary)
+                        .foregroundStyle(isCurrent ? Color.white : Color.secondary)
                 }.frame(width: 44, height: 44)
             }.buttonStyle(.plain)
             Button(action: play) {
@@ -138,7 +138,7 @@ private struct TrackRow: View {
             }
             Button(action: favorite) {
                 Image(systemName: track.isFavorite ? "heart.fill" : "heart")
-                    .foregroundStyle(track.isFavorite ? .pink : .secondary)
+                    .foregroundStyle(track.isFavorite ? Color.pink : Color.secondary)
             }.buttonStyle(.plain)
         }.padding(.vertical, 3)
     }
@@ -151,8 +151,7 @@ private struct FavoritesView: View {
         NavigationStack {
             Group {
                 if library.favoriteTracks.isEmpty {
-                    ContentUnavailableView("Пока пусто", systemImage: "heart",
-                                           description: Text("Отмечай треки сердечком, чтобы собрать избранное."))
+                    PlaceholderView(title: "Пока пусто", subtitle: "Отмечай треки сердечком, чтобы собрать избранное.", icon: "heart")
                 } else {
                     List(library.favoriteTracks) { track in
                         TrackRow(track: track, isCurrent: player.currentTrack?.id == track.id,
@@ -196,8 +195,7 @@ private struct PlaylistsView: View {
             }
             .overlay {
                 if library.playlists.isEmpty {
-                    ContentUnavailableView("Нет плейлистов", systemImage: "square.stack",
-                                           description: Text("Создай первый плейлист и добавь в него музыку."))
+                    PlaceholderView(title: "Нет плейлистов", subtitle: "Создай первый плейлист и добавь в него музыку.", icon: "square.stack")
                 }
             }
             .navigationTitle("Плейлисты")
@@ -346,4 +344,17 @@ private func timeString(_ seconds: TimeInterval) -> String {
     guard seconds.isFinite else { return "0:00" }
     let value = Int(max(0, seconds))
     return String(format: "%d:%02d", value / 60, value % 60)
+}
+
+private struct PlaceholderView: View {
+    let title: String
+    let subtitle: String
+    let icon: String
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: icon).font(.system(size: 42)).foregroundStyle(.secondary)
+            Text(title).font(.headline)
+            Text(subtitle).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }.padding(32)
+    }
 }
