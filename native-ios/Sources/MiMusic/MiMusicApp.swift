@@ -339,7 +339,20 @@ private struct SettingsView: View {
             .fileExporter(isPresented: $showingExport, document: JSONFileDocument(url: exportURL),
                           contentType: .json, defaultFilename: "MiMusic-Library") { _ in }
             .fileImporter(isPresented: $showingImport, allowedContentTypes: [.json]) { result in
-                if case .success(let url) = result { library.importLibrary(from: url) }
+                switch result {
+                case .success(let url):
+                    library.importLibrary(from: url)
+                case .failure(let error):
+                    print("Library restore picker failed: \\(error)")
+                }
+            }
+            .alert("Восстановление библиотеки", isPresented: Binding(
+                get: { library.lastLibraryImportSummary != nil },
+                set: { if !$0 { library.clearLibraryImportSummary() } }
+            )) {
+                Button("Понятно") { library.clearLibraryImportSummary() }
+            } message: {
+                Text(library.lastLibraryImportSummary ?? "")
             }
         }
     }
