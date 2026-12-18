@@ -21,6 +21,7 @@ final class PlayerEngine: ObservableObject {
     private var currentIndex = 0
     private var timeObserver: Any?
     private var fileURLProvider: ((Track) -> URL?)?
+    var onTrackStarted: ((Track) -> Void)?
 
     init() {
         configureAudioSession()
@@ -108,17 +109,23 @@ final class PlayerEngine: ObservableObject {
         playCurrent()
     }
 
-    private func playCurrent() {
-        guard queue.indices.contains(currentIndex) else { return }
-        let track = queue[currentIndex]
-        guard let url = fileURLProvider?(track) else {
+    private func playCurrent(remainingAttempts: Int? = nil) {
+        let attempts = remainingAttempts ?? queue.count
+        guard attempts > 0, queue.indices.contains(currentIndex) else {
             player.pause()
             player.replaceCurrentItem(with: nil)
             currentTrack = nil
             isPlaying = false
             currentTime = 0
             duration = 0
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
             updatePlaybackState()
+            return
+        }
+        let track = queue[currentIndex]
+        guard let url = fileURLProvider?(track), FileManager.default.fileExists(atPath: url.path) else {
+            currentIndex += 1
+            playCurrent(remainingAttempts: attempts - 1)
             return
         }
         currentTrack = track
@@ -128,6 +135,7 @@ final class PlayerEngine: ObservableObject {
         player.playImmediately(atRate: playbackRate)
         isPlaying = true
         updateNowPlaying(track)
+        onTrackStarted?(track)
     }
 
     @objc private func itemEnded() {
