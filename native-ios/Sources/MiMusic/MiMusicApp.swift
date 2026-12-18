@@ -14,6 +14,8 @@ struct MiMusicApp: App {
                     .tabItem { Label("Медиатека", systemImage: "music.note.list") }
                 FavoritesView(library: library, player: player)
                     .tabItem { Label("Избранное", systemImage: "heart") }
+                RecentView(library: library, player: player)
+                    .tabItem { Label("Недавно", systemImage: "clock") }
                 PlaylistsView(library: library, player: player)
                     .tabItem { Label("Плейлисты", systemImage: "square.stack") }
                 NowPlayingView(player: player)
@@ -23,6 +25,7 @@ struct MiMusicApp: App {
             }
             .tint(.white)
             .preferredColorScheme(.dark)
+            .onAppear { player.onTrackStarted = { library.recordPlayback($0) } }
             .fileImporter(isPresented: $showingImporter,
                           allowedContentTypes: [.audio, .mp3, .mpeg4Audio],
                           allowsMultipleSelection: true) { result in
@@ -173,6 +176,27 @@ private struct FavoritesView: View {
                     }.listStyle(.insetGrouped)
                 }
             }.navigationTitle("Избранное")
+        }
+    }
+}
+
+private struct RecentView: View {
+    @ObservedObject var library: LibraryStore
+    @ObservedObject var player: PlayerEngine
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if library.recentTracks.isEmpty {
+                    PlaceholderView(title: "Пока ничего нет", subtitle: "Треки появятся здесь после начала воспроизведения.", icon: "clock")
+                } else {
+                    List(library.recentTracks) { track in
+                        TrackRow(track: track, isCurrent: player.currentTrack?.id == track.id,
+                                 play: { player.play(library.recentTracks, startingAt: library.recentTracks.firstIndex(of: track) ?? 0, fileURL: library.fileURL) },
+                                 favorite: { library.toggleFavorite(track) })
+                    }.listStyle(.insetGrouped)
+                }
+            }.navigationTitle("Недавно прослушано")
         }
     }
 }
@@ -343,7 +367,7 @@ private struct SettingsView: View {
                 case .success(let url):
                     library.importLibrary(from: url)
                 case .failure(let error):
-                    print("Library restore picker failed: \\(error)")
+                    print("Library restore picker failed: \(error)")
                 }
             }
             .alert("Восстановление библиотеки", isPresented: Binding(
