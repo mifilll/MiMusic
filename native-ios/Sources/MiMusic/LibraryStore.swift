@@ -10,10 +10,13 @@ final class LibraryStore: ObservableObject {
     @Published var searchText = ""
     @Published private(set) var lastImportSummary: String?
     @Published private(set) var lastLibraryImportSummary: String?
+    @Published private(set) var recentTracks: [Track] = []
 
     private let audioDirectory: URL
     private let manifestURL: URL
     private let playlistsURL: URL
+    private let recentURL: URL
+    private var recentTrackIDs: [UUID] = []
 
     init() {
         let support = (try? FileManager.default.url(
@@ -23,6 +26,7 @@ final class LibraryStore: ObservableObject {
         audioDirectory = support.appendingPathComponent("Audio", isDirectory: true)
         manifestURL = support.appendingPathComponent("library.json")
         playlistsURL = support.appendingPathComponent("playlists.json")
+        recentURL = support.appendingPathComponent("recently-played.json")
         try? FileManager.default.createDirectory(at: audioDirectory, withIntermediateDirectories: true)
         load()
     }
@@ -100,6 +104,25 @@ final class LibraryStore: ObservableObject {
         save()
     }
 
+    func recordPlayback(_ track: Track) {
+        guard tracks.contains(where: { $0.id == track.id }) else { return }
+        recentTrackIDs.removeAll { $0 == track.id }
+        recentTrackIDs.insert(track.id, at: 0)
+        recentTrackIDs = Array(recentTrackIDs.prefix(50))
+        refreshRecentTracks()
+        saveRecentTracks()
+    }
+
+    private func refreshRecentTracks() {
+        let byID = Dictionary(uniqueKeysWithValues: tracks.map { ($0.id, $0) })
+        recentTracks = recentTrackIDs.compactMap { byID[$0] }
+    }
+
+    private func saveRecentTracks() {
+        guard let data = try? JSONEncoder().encode(recentTrackIDs) else { return }
+        try? data.write(to: recentURL, options: .atomic)
+    }
+
     func toggleFavorite(_ track: Track) {
         guard let index = tracks.firstIndex(where: { $0.id == track.id }) else { return }
         tracks[index].isFavorite.toggle()
@@ -109,6 +132,9 @@ final class LibraryStore: ObservableObject {
     func delete(_ track: Track) {
         try? FileManager.default.removeItem(at: fileURL(for: track))
         tracks.removeAll { $0.id == track.id }
+        recentTrackIDs.removeAll { $0 == track.id }
+        refreshRecentTracks()
+        saveRecentTracks()
         for index in playlists.indices {
             playlists[index].trackIDs.removeAll { $0 == track.id }
         }
@@ -198,6 +224,12 @@ final class LibraryStore: ObservableObject {
            let decoded = try? JSONDecoder().decode([MusicPlaylist].self, from: data) {
             playlists = decoded
         }
+        if let data = try? Data(contentsOf: recentURL),
+           let decoded = try? JSONDecoder().decode([UUID].self, from: data) {
+            recentTrackIDs = decoded
+        }
+        recentTrackIDs = recentTrackIDs.filter { id in tracks.contains(where: { $0.id == id }) }
+        refreshRecentTracks()
     }
 
     private func save() {
