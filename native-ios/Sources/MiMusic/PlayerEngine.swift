@@ -70,6 +70,18 @@ final class PlayerEngine: ObservableObject {
 
     func resume() {
         guard currentTrack != nil else { return }
+        if duration > 0, currentTime >= duration - 0.25 {
+            player.seek(to: .zero) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self, self.currentTrack != nil else { return }
+                    self.player.playImmediately(atRate: self.playbackRate)
+                    self.isPlaying = true
+                    self.currentTime = 0
+                    self.updatePlaybackState()
+                }
+            }
+            return
+        }
         player.playImmediately(atRate: playbackRate)
         isPlaying = true
         updatePlaybackState()
@@ -97,9 +109,18 @@ final class PlayerEngine: ObservableObject {
     }
 
     private func playCurrent() {
-        guard queue.indices.contains(currentIndex),
-              let track = Optional(queue[currentIndex]),
-              let url = fileURLProvider?(track) else { return }
+        guard queue.indices.contains(currentIndex) else { return }
+        let track = queue[currentIndex]
+        guard let url = fileURLProvider?(track) else {
+            player.pause()
+            player.replaceCurrentItem(with: nil)
+            currentTrack = nil
+            isPlaying = false
+            currentTime = 0
+            duration = 0
+            updatePlaybackState()
+            return
+        }
         currentTrack = track
         currentTime = 0
         duration = track.duration
