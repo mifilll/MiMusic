@@ -26,7 +26,20 @@ struct MiMusicApp: App {
             .fileImporter(isPresented: $showingImporter,
                           allowedContentTypes: [.audio, .mp3, .mpeg4Audio],
                           allowsMultipleSelection: true) { result in
-                if case .success(let urls) = result { library.importFiles(urls) }
+                switch result {
+                case .success(let urls):
+                    library.importFiles(urls)
+                case .failure(let error):
+                    print("Audio picker failed: \\(error)")
+                }
+            }
+            .alert("Импорт музыки", isPresented: Binding(
+                get: { library.lastImportSummary != nil },
+                set: { if !$0 { library.clearImportSummary() } }
+            )) {
+                Button("Понятно") { library.clearImportSummary() }
+            } message: {
+                Text(library.lastImportSummary ?? "")
             }
         }
     }
