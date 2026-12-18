@@ -68,7 +68,7 @@ final class LibraryStore: ObservableObject {
                 Task { await enrichMetadata(for: track.id, at: destination) }
             } catch {
                 skipped += 1
-                print("Import failed for \\(source.lastPathComponent): \\(error)")
+                print("Import failed for \(source.lastPathComponent): \(error)")
             }
         }
 
@@ -76,9 +76,9 @@ final class LibraryStore: ObservableObject {
         if imported == 0 && skipped == 0 {
             lastImportSummary = "Не выбраны файлы для импорта."
         } else if skipped == 0 {
-            lastImportSummary = "Добавлено треков: \\(imported)."
+            lastImportSummary = "Добавлено треков: \(imported)."
         } else {
-            lastImportSummary = "Добавлено: \\(imported). Пропущено: \\(skipped). Поддерживаются MP3, M4A, AAC, WAV, AIFF, CAF и FLAC."
+            lastImportSummary = "Добавлено: \(imported). Пропущено: \(skipped). Поддерживаются MP3, M4A, AAC, WAV, AIFF, CAF и FLAC."
         }
     }
 
