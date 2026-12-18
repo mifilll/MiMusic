@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
+  build-and-smoke-test:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,17 +23,32 @@ jobs:
           xcodebuild -project native-ios/MiMusic.xcodeproj \
             -scheme MiMusic \
             -destination 'generic/platform=iOS Simulator' \
-            CODE_SIGNING_ALLOWED=NO build
-      - name: Archive simulator app
-        run: |
-          xcodebuild -project native-ios/MiMusic.xcodeproj \
-            -scheme MiMusic \
-            -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build/DerivedData \
             CODE_SIGNING_ALLOWED=NO build
-      - name: Upload app bundle
+      - name: Boot simulator and launch MiMusic
+        run: |
+          DEVICE_ID=$(xcrun simctl list devices available | grep -m1 -E 'iPhone .*\([0-9A-F-]{36}\)' | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+          if [ -z "$DEVICE_ID" ]; then
+            echo "No available iPhone Simulator device found"
+            exit 1
+          fi
+          echo "Using simulator: $DEVICE_ID"
+          xcrun simctl boot "$DEVICE_ID" || true
+          xcrun simctl bootstatus "$DEVICE_ID" -b
+          xcrun simctl install "$DEVICE_ID" build/DerivedData/Build/Products/Debug-iphonesimulator/MiMusic.app
+          xcrun simctl launch "$DEVICE_ID" com.mifilll.mimusic
+          mkdir -p build/smoke-test
+          sleep 3
+          xcrun simctl io "$DEVICE_ID" screenshot build/smoke-test/mimusic-launch.png
+      - name: Upload simulator app
         uses: actions/upload-artifact@v4
         with:
           name: MiMusic-iOS-Simulator
           path: build/DerivedData/Build/Products/Debug-iphonesimulator/MiMusic.app
+          if-no-files-found: error
+      - name: Upload launch screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: MiMusic-Simulator-Smoke-Test
+          path: build/smoke-test/mimusic-launch.png
           if-no-files-found: error
