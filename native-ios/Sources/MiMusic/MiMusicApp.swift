@@ -30,7 +30,7 @@ struct MiMusicApp: App {
                 case .success(let urls):
                     library.importFiles(urls)
                 case .failure(let error):
-                    print("Audio picker failed: \\(error)")
+                    print("Audio picker failed: \(error)")
                 }
             }
             .alert("Импорт музыки", isPresented: Binding(
