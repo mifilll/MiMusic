@@ -10,13 +10,17 @@ final class PlayerEngine: ObservableObject {
     @Published private(set) var currentTime: TimeInterval = 0
     @Published private(set) var duration: TimeInterval = 0
     @Published var playbackRate: Float = 1.0 {
-        didSet { if isPlaying { player.rate = playbackRate } }
+        didSet {
+            if isPlaying { player.rate = playbackRate }
+            updatePlaybackState()
+        }
     }
 
     private let player = AVPlayer()
     private var queue: [Track] = []
     private var currentIndex = 0
     private var timeObserver: Any?
+    private var fileURLProvider: ((Track) -> URL?)?
 
     init() {
         configureAudioSession()
@@ -25,7 +29,15 @@ final class PlayerEngine: ObservableObject {
             forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),
             queue: .main
         ) { [weak self] time in
-            Task { @MainActor in self?.currentTime = time.seconds.isFinite ? time.seconds : 0 }
+            Task { @MainActor in
+                guard let self else { return }
+                self.currentTime = time.seconds.isFinite ? max(0, time.seconds) : 0
+                if let itemDuration = self.player.currentItem?.duration.seconds,
+                   itemDuration.isFinite && itemDuration > 0 {
+                    self.duration = itemDuration
+                }
+                self.updatePlaybackState()
+            }
         }
         NotificationCenter.default.addObserver(
             self, selector: #selector(itemEnded),
@@ -38,11 +50,12 @@ final class PlayerEngine: ObservableObject {
         NotificationCenter.default.removeObserver(self)
     }
 
-    func play(_ tracks: [Track], startingAt index: Int = 0, fileURL: (Track) -> URL?) {
+    func play(_ tracks: [Track], startingAt index: Int = 0, fileURL: @escaping (Track) -> URL?) {
         guard !tracks.isEmpty, tracks.indices.contains(index) else { return }
         queue = tracks
         currentIndex = index
-        playCurrent(fileURL: fileURL)
+        fileURLProvider = fileURL
+        playCurrent()
     }
 
     func togglePlayback() {
@@ -52,14 +65,14 @@ final class PlayerEngine: ObservableObject {
     func pause() {
         player.pause()
         isPlaying = false
-        MPNowPlayingInfoCenter.default().playbackState = .paused
+        updatePlaybackState()
     }
 
     func resume() {
         guard currentTrack != nil else { return }
         player.playImmediately(atRate: playbackRate)
         isPlaying = true
-        MPNowPlayingInfoCenter.default().playbackState = .playing
+        updatePlaybackState()
     }
 
     func seek(to seconds: TimeInterval) {
@@ -67,35 +80,43 @@ final class PlayerEngine: ObservableObject {
         player.seek(to: target)
     }
 
-    func next(fileURL: (Track) -> URL?) {
+    func next() {
         guard currentIndex + 1 < queue.count else { pause(); return }
         currentIndex += 1
-        playCurrent(fileURL: fileURL)
+        playCurrent()
     }
 
-    private func playCurrent(fileURL: (Track) -> URL?) {
-        let track = queue[currentIndex]
-        guard let url = fileURL(track) else { return }
+    func previous() {
+        if currentTime > 3 {
+            seek(to: 0)
+            return
+        }
+        guard currentIndex > 0 else { seek(to: 0); return }
+        currentIndex -= 1
+        playCurrent()
+    }
+
+    private func playCurrent() {
+        guard queue.indices.contains(currentIndex),
+              let track = Optional(queue[currentIndex]),
+              let url = fileURLProvider?(track) else { return }
         currentTrack = track
-        let item = AVPlayerItem(url: url)
-        player.replaceCurrentItem(with: item)
+        currentTime = 0
+        duration = track.duration
+        player.replaceCurrentItem(with: AVPlayerItem(url: url))
         player.playImmediately(atRate: playbackRate)
         isPlaying = true
-        duration = track.duration
         updateNowPlaying(track)
     }
 
     @objc private func itemEnded() {
-        guard currentIndex + 1 < queue.count else { isPlaying = false; return }
+        guard currentIndex + 1 < queue.count else {
+            isPlaying = false
+            updatePlaybackState()
+            return
+        }
         currentIndex += 1
-        let track = queue[currentIndex]
-        guard let root = try? FileManager.default.url(
-            for: .applicationSupportDirectory, in: .userDomainMask,
-            appropriateFor: nil, create: true
-        ) else { return }
-        let url = root.appendingPathComponent("Audio", isDirectory: true)
-            .appendingPathComponent(track.fileName)
-        playCurrent(fileURL: { _ in url })
+        playCurrent()
     }
 
     private func configureAudioSession() {
@@ -116,10 +137,25 @@ final class PlayerEngine: ObservableObject {
         center.togglePlayPauseCommand.addTarget { [weak self] _ in
             Task { @MainActor in self?.togglePlayback() }; return .success
         }
+        center.nextTrackCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.next() }; return .success
+        }
+        center.previousTrackCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.previous() }; return .success
+        }
         center.changePlaybackPositionCommand.addTarget { [weak self] event in
             guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
             Task { @MainActor in self?.seek(to: event.positionTime) }
             return .success
+        }
+    }
+
+    private func updatePlaybackState() {
+        MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
+        if var info = MPNowPlayingInfoCenter.default().nowPlayingInfo {
+            info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = currentTime
+            info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? playbackRate : 0
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         }
     }
 
@@ -128,9 +164,10 @@ final class PlayerEngine: ObservableObject {
             MPMediaItemPropertyTitle: track.title,
             MPMediaItemPropertyArtist: track.artist,
             MPMediaItemPropertyAlbumTitle: track.album,
-            MPMediaItemPropertyPlaybackDuration: track.duration,
+            MPMediaItemPropertyPlaybackDuration: duration,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: currentTime,
             MPNowPlayingInfoPropertyPlaybackRate: playbackRate
         ]
+        MPNowPlayingInfoCenter.default().playbackState = .playing
     }
 }
