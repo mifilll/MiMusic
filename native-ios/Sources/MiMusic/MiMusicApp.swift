@@ -337,7 +337,7 @@ private struct JSONFileDocument: FileDocument {
     var data: Data
     init(url: URL?) { data = (try? Data(contentsOf: url ?? URL(fileURLWithPath: "/dev/null"))) ?? Data() }
     init(configuration: ReadConfiguration) throws { data = configuration.file.regularFileContents ?? Data() }
-    func fileWrapper(configuration: WriteConfiguration) throws { FileWrapper(regularFileWithContents: data) }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
 }
 
 private func timeString(_ seconds: TimeInterval) -> String {
