@@ -9,6 +9,7 @@ final class LibraryStore: ObservableObject {
     @Published private(set) var playlists: [MusicPlaylist] = []
     @Published var searchText = ""
     @Published private(set) var lastImportSummary: String?
+    @Published private(set) var lastLibraryImportSummary: String?
 
     private let audioDirectory: URL
     private let manifestURL: URL
@@ -83,6 +84,7 @@ final class LibraryStore: ObservableObject {
     }
 
     func clearImportSummary() { lastImportSummary = nil }
+    func clearLibraryImportSummary() { lastLibraryImportSummary = nil }
     private func enrichMetadata(for id: UUID, at url: URL) async {
         let asset = AVURLAsset(url: url)
         let metadata = (try? await asset.load(.commonMetadata)) ?? []
@@ -151,21 +153,40 @@ final class LibraryStore: ObservableObject {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         guard let data = try? Data(contentsOf: url),
-              let export = try? JSONDecoder().decode(LibraryExport.self, from: data) else { return }
+              let export = try? JSONDecoder().decode(LibraryExport.self, from: data) else {
+            lastLibraryImportSummary = "Не удалось прочитать резервную копию. Проверь, что выбран корректный JSON-файл MiMusic."
+            return
+        }
+
         // A manifest restores metadata and playlists; audio files must be imported separately.
-        let existingIDs = Set(tracks.map(\.id))
-        tracks.append(contentsOf: export.tracks.filter { !existingIDs.contains($0.id) && FileManager.default.fileExists(atPath: fileURL(for: $0).path) })
-        let knownTrackIDs = Set(tracks.map(\.id))
-        var merged = playlists
-        let existingPlaylistIDs = Set(playlists.map(\.id))
-        for importedPlaylist in export.playlists where !existingPlaylistIDs.contains(importedPlaylist.id) {
+        var knownTrackIDs = Set(tracks.map(\.id))
+        var restoredTracks = 0
+        var missingAudio = 0
+        for track in export.tracks where knownTrackIDs.insert(track.id).inserted {
+            guard FileManager.default.fileExists(atPath: fileURL(for: track).path) else {
+                missingAudio += 1
+                continue
+            }
+            tracks.append(track)
+            restoredTracks += 1
+        }
+
+        let knownPlaylistIDs = Set(playlists.map(\.id))
+        var restoredPlaylists = 0
+        for importedPlaylist in export.playlists where !knownPlaylistIDs.contains(importedPlaylist.id) {
             var playlist = importedPlaylist
             playlist.trackIDs = playlist.trackIDs.filter { knownTrackIDs.contains($0) }
-            merged.append(playlist)
+            playlists.append(playlist)
+            restoredPlaylists += 1
         }
-        playlists = merged
+
         save()
         savePlaylists()
+        var summary = "Восстановлено треков: \(restoredTracks), плейлистов: \(restoredPlaylists)."
+        if missingAudio > 0 {
+            summary += " Пропущено треков без локальных аудиофайлов: \(missingAudio). Сначала импортируй сами аудиофайлы."
+        }
+        lastLibraryImportSummary = summary
     }
 
     private func load() {
