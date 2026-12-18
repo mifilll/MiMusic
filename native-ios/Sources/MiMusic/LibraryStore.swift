@@ -8,6 +8,7 @@ final class LibraryStore: ObservableObject {
     @Published private(set) var tracks: [Track] = []
     @Published private(set) var playlists: [MusicPlaylist] = []
     @Published var searchText = ""
+    @Published private(set) var lastImportSummary: String?
 
     private let audioDirectory: URL
     private let manifestURL: URL
@@ -45,24 +46,43 @@ final class LibraryStore: ObservableObject {
     }
 
     func importFiles(_ urls: [URL]) {
+        let supportedExtensions: Set<String> = ["mp3", "m4a", "aac", "wav", "aif", "aiff", "caf", "flac", "mp4"]
+        var imported = 0
+        var skipped = 0
+
         for source in urls {
+            guard supportedExtensions.contains(source.pathExtension.lowercased()) else {
+                skipped += 1
+                continue
+            }
+
             let hasAccess = source.startAccessingSecurityScopedResource()
             defer { if hasAccess { source.stopAccessingSecurityScopedResource() } }
             let destinationName = UUID().uuidString + "-" + source.lastPathComponent
             let destination = audioDirectory.appendingPathComponent(destinationName)
             do {
                 try FileManager.default.copyItem(at: source, to: destination)
-                let track = Track(title: source.deletingPathExtension().lastPathComponent,
-                                  fileName: destinationName)
+                let track = Track(title: source.deletingPathExtension().lastPathComponent, fileName: destinationName)
                 tracks.append(track)
+                imported += 1
                 Task { await enrichMetadata(for: track.id, at: destination) }
             } catch {
-                print("Import failed for \(source.lastPathComponent): \(error)")
+                skipped += 1
+                print("Import failed for \\(source.lastPathComponent): \\(error)")
             }
         }
+
         save()
+        if imported == 0 && skipped == 0 {
+            lastImportSummary = "Не выбраны файлы для импорта."
+        } else if skipped == 0 {
+            lastImportSummary = "Добавлено треков: \\(imported)."
+        } else {
+            lastImportSummary = "Добавлено: \\(imported). Пропущено: \\(skipped). Поддерживаются MP3, M4A, AAC, WAV, AIFF, CAF и FLAC."
+        }
     }
 
+    func clearImportSummary() { lastImportSummary = nil }
     private func enrichMetadata(for id: UUID, at url: URL) async {
         let asset = AVURLAsset(url: url)
         let metadata = (try? await asset.load(.commonMetadata)) ?? []
@@ -135,7 +155,15 @@ final class LibraryStore: ObservableObject {
         // A manifest restores metadata and playlists; audio files must be imported separately.
         let existingIDs = Set(tracks.map(\.id))
         tracks.append(contentsOf: export.tracks.filter { !existingIDs.contains($0.id) && FileManager.default.fileExists(atPath: fileURL(for: $0).path) })
-        playlists = export.playlists
+        let knownTrackIDs = Set(tracks.map(\.id))
+        var merged = playlists
+        let existingPlaylistIDs = Set(playlists.map(\.id))
+        for importedPlaylist in export.playlists where !existingPlaylistIDs.contains(importedPlaylist.id) {
+            var playlist = importedPlaylist
+            playlist.trackIDs = playlist.trackIDs.filter { knownTrackIDs.contains($0) }
+            merged.append(playlist)
+        }
+        playlists = merged
         save()
         savePlaylists()
     }
