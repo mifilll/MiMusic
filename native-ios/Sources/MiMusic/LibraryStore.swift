@@ -2,15 +2,16 @@ import AVFoundation
 import Combine
 import Foundation
 import SwiftUI
-import UniformTypeIdentifiers
 
 @MainActor
 final class LibraryStore: ObservableObject {
     @Published private(set) var tracks: [Track] = []
+    @Published private(set) var playlists: [MusicPlaylist] = []
     @Published var searchText = ""
 
     private let audioDirectory: URL
     private let manifestURL: URL
+    private let playlistsURL: URL
 
     init() {
         let support = (try? FileManager.default.url(
@@ -19,6 +20,7 @@ final class LibraryStore: ObservableObject {
         )) ?? FileManager.default.temporaryDirectory
         audioDirectory = support.appendingPathComponent("Audio", isDirectory: true)
         manifestURL = support.appendingPathComponent("library.json")
+        playlistsURL = support.appendingPathComponent("playlists.json")
         try? FileManager.default.createDirectory(at: audioDirectory, withIntermediateDirectories: true)
         load()
     }
@@ -30,6 +32,12 @@ final class LibraryStore: ObservableObject {
             $0.artist.localizedCaseInsensitiveContains(searchText) ||
             $0.album.localizedCaseInsensitiveContains(searchText)
         }
+    }
+
+    var favoriteTracks: [Track] { tracks.filter(\.isFavorite) }
+
+    func tracks(in playlist: MusicPlaylist) -> [Track] {
+        playlist.trackIDs.compactMap { id in tracks.first(where: { $0.id == id }) }
     }
 
     func fileURL(for track: Track) -> URL {
@@ -44,23 +52,29 @@ final class LibraryStore: ObservableObject {
             let destination = audioDirectory.appendingPathComponent(destinationName)
             do {
                 try FileManager.default.copyItem(at: source, to: destination)
-                let asset = AVURLAsset(url: destination)
-                let title = source.deletingPathExtension().lastPathComponent
-                let track = Track(
-                    title: title, fileName: destinationName
-                )
+                let track = Track(title: source.deletingPathExtension().lastPathComponent,
+                                  fileName: destinationName)
                 tracks.append(track)
-                Task {
-                    let metadata = try? await asset.load(.commonMetadata)
-                    let resolvedTitle = metadata?.first(where: { $0.commonKey?.rawValue == "title" })?.stringValue
-                    if let resolvedTitle,
-                       let index = tracks.firstIndex(where: { $0.id == track.id }) {
-                        tracks[index].title = resolvedTitle
-                        save()
-                    }
-                }
-            } catch { print("Import failed for \(source.lastPathComponent): \(error)") }
+                Task { await enrichMetadata(for: track.id, at: destination) }
+            } catch {
+                print("Import failed for \(source.lastPathComponent): \(error)")
+            }
         }
+        save()
+    }
+
+    private func enrichMetadata(for id: UUID, at url: URL) async {
+        let asset = AVURLAsset(url: url)
+        let metadata = (try? await asset.load(.commonMetadata)) ?? []
+        let duration = (try? await asset.load(.duration).seconds) ?? 0
+        let title = metadata.first(where: { $0.commonKey?.rawValue == "title" })?.stringValue
+        let artist = metadata.first(where: { $0.commonKey?.rawValue == "artist" })?.stringValue
+        let album = metadata.first(where: { $0.commonKey?.rawValue == "albumName" })?.stringValue
+        guard let index = tracks.firstIndex(where: { $0.id == id }) else { return }
+        if let title, !title.isEmpty { tracks[index].title = title }
+        if let artist, !artist.isEmpty { tracks[index].artist = artist }
+        if let album, !album.isEmpty { tracks[index].album = album }
+        if duration.isFinite && duration > 0 { tracks[index].duration = duration }
         save()
     }
 
@@ -70,14 +84,93 @@ final class LibraryStore: ObservableObject {
         save()
     }
 
+    func delete(_ track: Track) {
+        try? FileManager.default.removeItem(at: fileURL(for: track))
+        tracks.removeAll { $0.id == track.id }
+        for index in playlists.indices {
+            playlists[index].trackIDs.removeAll { $0 == track.id }
+        }
+        save()
+        savePlaylists()
+    }
+
+    func createPlaylist(name: String) {
+        let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return }
+        playlists.append(MusicPlaylist(name: cleaned))
+        savePlaylists()
+    }
+
+    func add(_ track: Track, to playlist: MusicPlaylist) {
+        guard let index = playlists.firstIndex(where: { $0.id == playlist.id }),
+              !playlists[index].trackIDs.contains(track.id) else { return }
+        playlists[index].trackIDs.append(track.id)
+        savePlaylists()
+    }
+
+    func remove(_ track: Track, from playlist: MusicPlaylist) {
+        guard let index = playlists.firstIndex(where: { $0.id == playlist.id }) else { return }
+        playlists[index].trackIDs.removeAll { $0 == track.id }
+        savePlaylists()
+    }
+
+    func delete(_ playlist: MusicPlaylist) {
+        playlists.removeAll { $0.id == playlist.id }
+        savePlaylists()
+    }
+
+    func exportLibrary() -> URL? {
+        let export = LibraryExport(tracks: tracks, playlists: playlists)
+        guard let data = try? JSONEncoder.pretty.encode(export) else { return nil }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("MiMusic-Library.json")
+        do { try data.write(to: url, options: .atomic); return url }
+        catch { return nil }
+    }
+
+    func importLibrary(from url: URL) {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url),
+              let export = try? JSONDecoder().decode(LibraryExport.self, from: data) else { return }
+        // A manifest restores metadata and playlists; audio files must be imported separately.
+        let existingIDs = Set(tracks.map(\.id))
+        tracks.append(contentsOf: export.tracks.filter { !existingIDs.contains($0.id) && FileManager.default.fileExists(atPath: fileURL(for: $0).path) })
+        playlists = export.playlists
+        save()
+        savePlaylists()
+    }
+
     private func load() {
-        guard let data = try? Data(contentsOf: manifestURL),
-              let decoded = try? JSONDecoder().decode([Track].self, from: data) else { return }
-        tracks = decoded
+        if let data = try? Data(contentsOf: manifestURL),
+           let decoded = try? JSONDecoder().decode([Track].self, from: data) {
+            tracks = decoded.filter { FileManager.default.fileExists(atPath: fileURL(for: $0).path) }
+        }
+        if let data = try? Data(contentsOf: playlistsURL),
+           let decoded = try? JSONDecoder().decode([MusicPlaylist].self, from: data) {
+            playlists = decoded
+        }
     }
 
     private func save() {
         guard let data = try? JSONEncoder().encode(tracks) else { return }
         try? data.write(to: manifestURL, options: .atomic)
+    }
+
+    private func savePlaylists() {
+        guard let data = try? JSONEncoder().encode(playlists) else { return }
+        try? data.write(to: playlistsURL, options: .atomic)
+    }
+}
+
+private struct LibraryExport: Codable {
+    var tracks: [Track]
+    var playlists: [MusicPlaylist]
+}
+
+private extension JSONEncoder {
+    static var pretty: JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return encoder
     }
 }
