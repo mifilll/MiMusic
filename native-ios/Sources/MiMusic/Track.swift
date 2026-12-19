@@ -7,18 +7,20 @@ struct Track: Identifiable, Codable, Hashable {
     var album: String
     var duration: TimeInterval
     var fileName: String
+    var artworkFileName: String?
     var isFavorite: Bool
     var dateAdded: Date
 
     init(id: UUID = UUID(), title: String, artist: String = "Unknown Artist",
          album: String = "Unknown Album", duration: TimeInterval = 0,
-         fileName: String, isFavorite: Bool = false, dateAdded: Date = .now) {
+         fileName: String, artworkFileName: String? = nil, isFavorite: Bool = false, dateAdded: Date = .now) {
         self.id = id
         self.title = title
         self.artist = artist
         self.album = album
         self.duration = duration
         self.fileName = fileName
+        self.artworkFileName = artworkFileName
         self.isFavorite = isFavorite
         self.dateAdded = dateAdded
     }
