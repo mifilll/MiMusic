@@ -54,7 +54,7 @@ struct MiMusicApp: App {
                         togglePlayback: { player.togglePlayback() },
                         next: { player.next() },
                         open: { showingNowPlaying = true },
-                        close: { isMiniPlayerHidden = true }
+                        close: { player.stopCurrentTrack(); isMiniPlayerHidden = true }
                     )
                     .padding(.horizontal, 12)
                     .padding(.bottom, 58)
@@ -1222,7 +1222,7 @@ private struct MiniPlayer: View {
     let artworkURL: URL?
     @ObservedObject var progress: PlayerProgress
     @State private var accentColor = Color(red: 0.40, green: 0.72, blue: 0.92)
-    @GestureState private var dragOffset: CGFloat = 0
+    @GestureState private var horizontalDrag: CGFloat = 0
     var togglePlayback: () -> Void
     var next: () -> Void
     var open: () -> Void
@@ -1235,18 +1235,6 @@ private struct MiniPlayer: View {
 
     var body: some View {
         VStack(spacing: 7) {
-            Capsule()
-                .fill(.white.opacity(0.30))
-                .frame(width: 34, height: 4)
-                .frame(maxWidth: .infinity)
-                .frame(height: 12)
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 3)
-                        .onEnded { value in
-                            if value.translation.height > 12 { close() }
-                        }
-                )
             HStack(spacing: 11) {
                 Button(action: open) {
                     HStack(spacing: 11) {
@@ -1286,7 +1274,6 @@ private struct MiniPlayer: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Следующий трек")
-
             }
 
             GeometryReader { geometry in
@@ -1299,7 +1286,7 @@ private struct MiniPlayer: View {
             .frame(height: 2)
         }
         .padding(.horizontal, 12)
-        .padding(.top, 9)
+        .padding(.top, 8)
         .padding(.bottom, 8)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .preferredColorScheme(.dark)
@@ -1310,20 +1297,22 @@ private struct MiniPlayer: View {
         .shadow(color: .black.opacity(0.30), radius: 14, y: 5)
         .shadow(color: accentColor.opacity(0.12), radius: 18, y: 3)
         .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .offset(y: max(0, dragOffset))
+        .offset(x: horizontalDrag)
+        .opacity(1 - min(abs(horizontalDrag) / 220, 0.72))
         .simultaneousGesture(
-            DragGesture(minimumDistance: 8, coordinateSpace: .global)
-                .updating($dragOffset) { value, state, _ in
-                    guard abs(value.translation.height) > abs(value.translation.width) else { return }
-                    state = max(0, value.translation.height)
+            DragGesture(minimumDistance: 12, coordinateSpace: .local)
+                .updating($horizontalDrag) { value, state, _ in
+                    guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                    state = value.translation.width
                 }
                 .onEnded { value in
-                    let vertical = value.translation.height
-                    guard vertical > 28, vertical > abs(value.translation.width) else { return }
+                    let horizontal = value.translation.width
+                    guard abs(horizontal) > 100,
+                          abs(horizontal) > abs(value.translation.height) else { return }
                     close()
                 }
         )
-        .accessibilityHint("Смахни вниз, чтобы скрыть мини-плеер")
+        .accessibilityHint("Смахни влево или вправо, чтобы остановить трек")
         .task(id: artworkURL) {
             let imageURL = artworkURL
             let image = await Task.detached(priority: .utility) {
@@ -1334,7 +1323,6 @@ private struct MiniPlayer: View {
         }
     }
 }
-
 
 private enum ArtworkImageCache {
     private static let cache: NSCache<NSString, UIImage> = {
