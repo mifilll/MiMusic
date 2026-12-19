@@ -119,6 +119,11 @@ private struct LibraryView: View {
     @ObservedObject var player: PlayerEngine
     @Binding var showingImporter: Bool
     @State private var editingTrack: Track?
+    @State private var waveAccent = Color(red: 0.40, green: 0.72, blue: 0.92)
+
+    private var currentArtworkURL: URL? {
+        player.currentTrack.flatMap { library.artworkURL(for: $0) }
+    }
 
     var body: some View {
         NavigationStack {
@@ -152,7 +157,7 @@ private struct LibraryView: View {
                                     endPoint: .bottomTrailing
                                 )
                             )
-                        MusicWaveView(isPlaying: player.isPlaying)
+                        MusicWaveView(isPlaying: player.isPlaying, accent: waveAccent)
                             .frame(height: 154)
                             .padding(.horizontal, 4)
                             .padding(.top, 4)
@@ -395,6 +400,13 @@ private struct LibraryView: View {
                     library.updateMetadata(for: track, title: title, artist: artist, album: album)
                 }
             }
+            .task(id: currentArtworkURL) {
+                let image = await Task.detached(priority: .utility) {
+                    currentArtworkURL.flatMap { ArtworkImageCache.image(at: $0, maxPixelSize: 96) }
+                }.value
+                guard !Task.isCancelled else { return }
+                waveAccent = ArtworkPalette.averageColor(from: image)
+            }
         }
     }
 
@@ -412,6 +424,7 @@ private struct LibraryView: View {
 
 private struct MusicWaveView: View {
     let isPlaying: Bool
+    let accent: Color
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: !isPlaying)) { timeline in
@@ -419,9 +432,9 @@ private struct MusicWaveView: View {
                 let phase = isPlaying ? timeline.date.timeIntervalSinceReferenceDate : 0
                 let center = size.height * 0.53
                 let colors: [Color] = [
-                    Color(red: 0.40, green: 0.91, blue: 0.82),
-                    Color(red: 0.34, green: 0.66, blue: 0.98),
-                    Color(red: 0.64, green: 0.48, blue: 0.98)
+                    accent.opacity(0.52),
+                    accent,
+                    Color.white.opacity(0.58)
                 ]
 
                 for layer in 0..<5 {
