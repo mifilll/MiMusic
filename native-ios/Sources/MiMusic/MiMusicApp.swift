@@ -253,15 +253,11 @@ private struct ArtistDetailView: View {
             Section {
                 VStack(spacing: 12) {
                     ZStack(alignment: .bottomTrailing) {
-                        Group {
-                            if let url = library.artistArtworkURL(for: artist),
-                               let image = UIImage(contentsOfFile: url.path) {
-                                Image(uiImage: image).resizable().scaledToFill()
-                            } else {
-                                Circle().fill(.white.opacity(0.09))
-                                    .overlay { Image(systemName: "person.fill").font(.system(size: 42)).foregroundStyle(.secondary) }
-                            }
-                        }
+                        ArtworkThumbnail(
+                            url: library.artistArtworkURL(for: artist),
+                            fallback: "person.fill",
+                            prominentFallback: true
+                        )
                         .frame(width: 112, height: 112)
                         .clipShape(Circle())
                         PhotosPicker(selection: $selectedArtistPhoto, matching: .images) {
@@ -665,14 +661,12 @@ private struct PlaylistMetadataEditor: View {
                         Group {
                             if let selectedImage {
                                 Image(uiImage: selectedImage).resizable().scaledToFill()
-                            } else if let url = library.playlistArtworkURL(for: playlist),
-                                      let image = UIImage(contentsOfFile: url.path) {
-                                Image(uiImage: image).resizable().scaledToFill()
                             } else {
-                                Image(systemName: "music.note.list")
-                                    .font(.largeTitle).foregroundStyle(.secondary)
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                    .background(.white.opacity(0.08))
+                                ArtworkThumbnail(
+                                    url: library.playlistArtworkURL(for: playlist),
+                                    fallback: "music.note.list",
+                                    prominentFallback: true
+                                )
                             }
                         }
                         .frame(width: 92, height: 92)
