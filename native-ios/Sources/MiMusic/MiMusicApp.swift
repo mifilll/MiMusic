@@ -817,7 +817,12 @@ private struct MiniPlayer: View {
 
 
 private enum ArtworkImageCache {
-    private static let cache = NSCache<NSString, UIImage>()
+    private static let cache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.totalCostLimit = 96 * 1024 * 1024
+        cache.countLimit = 300
+        return cache
+    }()
 
     static func image(at url: URL, maxPixelSize: CGFloat) -> UIImage? {
         let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
