@@ -45,6 +45,40 @@ final class LibraryStore: ObservableObject {
 
     var favoriteTracks: [Track] { tracks.filter(\.isFavorite) }
 
+    var artists: [String] {
+        Array(Set(tracks.flatMap(artistNames(for:)))).sorted {
+            $0.localizedCaseInsensitiveCompare($1) == .orderedAscending
+        }
+    }
+
+    var albums: [String] {
+        Array(Set(tracks.map(\.album).filter {
+            !$0.isEmpty && $0 != "Unknown Album"
+        })).sorted {
+            $0.localizedCaseInsensitiveCompare($1) == .orderedAscending
+        }
+    }
+
+    func tracks(byArtist artist: String) -> [Track] {
+        tracks.filter { artistNames(for: $0).contains {
+            $0.localizedCaseInsensitiveCompare(artist) == .orderedSame
+        }}
+    }
+
+    func tracks(inAlbum album: String) -> [Track] {
+        tracks.filter { $0.album.localizedCaseInsensitiveCompare(album) == .orderedSame }
+    }
+
+    private func artistNames(for track: Track) -> [String] {
+        var value = track.artist
+        for separator in [" feat. ", " feat ", " ft. ", " ft ", " featuring ", " & ", " and "] {
+            value = value.replacingOccurrences(of: separator, with: ",", options: .caseInsensitive)
+        }
+        return value.components(separatedBy: CharacterSet(charactersIn: ",;"))
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && $0 != "Unknown Artist" }
+    }
+
     func tracks(in playlist: MusicPlaylist) -> [Track] {
         playlist.trackIDs.compactMap { id in tracks.first(where: { $0.id == id }) }
     }
