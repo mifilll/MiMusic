@@ -536,6 +536,8 @@ private struct PlaylistDetailView: View {
     let playlist: MusicPlaylist
     @ObservedObject var library: LibraryStore
     @ObservedObject var player: PlayerEngine
+    @State private var showingEditor = false
+
     var body: some View {
         let items = library.tracks(in: playlist)
         List {
@@ -563,7 +565,112 @@ private struct PlaylistDetailView: View {
                     }
                 }
             }
-        }.navigationTitle(playlist.name).navigationBarTitleDisplayMode(.inline)
+        }
+        .navigationTitle(playlist.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            Button { showingEditor = true } label: {
+                Image(systemName: "pencil")
+            }
+            .accessibilityLabel("Изменить плейлист")
+        }
+        .sheet(isPresented: $showingEditor) {
+            PlaylistMetadataEditor(
+                playlist: library.playlists.first(where: { $0.id == playlist.id }) ?? playlist,
+                library: library
+            )
+        }
+    }
+}
+
+private struct PlaylistMetadataEditor: View {
+    let playlist: MusicPlaylist
+    @ObservedObject var library: LibraryStore
+    @Environment(\\.dismiss) private var dismiss
+    @State private var name: String
+    @State private var author: String
+    @State private var selectedCover: PhotosPickerItem?
+    @State private var selectedImage: UIImage?
+    @State private var clearArtwork = false
+
+    init(playlist: MusicPlaylist, library: LibraryStore) {
+        self.playlist = playlist
+        self.library = library
+        _name = State(initialValue: playlist.name)
+        _author = State(initialValue: playlist.author ?? "")
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Обложка") {
+                    HStack(spacing: 16) {
+                        Group {
+                            if let selectedImage {
+                                Image(uiImage: selectedImage).resizable().scaledToFill()
+                            } else if let url = library.playlistArtworkURL(for: playlist),
+                                      let image = UIImage(contentsOfFile: url.path) {
+                                Image(uiImage: image).resizable().scaledToFill()
+                            } else {
+                                Image(systemName: "music.note.list")
+                                    .font(.largeTitle).foregroundStyle(.secondary)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                    .background(.white.opacity(0.08))
+                            }
+                        }
+                        .frame(width: 92, height: 92)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        VStack(alignment: .leading, spacing: 10) {
+                            PhotosPicker(selection: $selectedCover, matching: .images) {
+                                Label("Выбрать фото", systemImage: "photo")
+                            }
+                            if library.playlistArtworkURL(for: playlist) != nil || selectedImage != nil {
+                                Button("Убрать обложку", role: .destructive) {
+                                    selectedImage = nil
+                                    selectedCover = nil
+                                    clearArtwork = true
+                                }
+                            }
+                        }
+                    }
+                    .onChange(of: selectedCover) { item in
+                        guard let item else { return }
+                        Task {
+                            if let data = try? await item.loadTransferable(type: Data.self),
+                               let image = UIImage(data: data) {
+                                selectedImage = image
+                                clearArtwork = false
+                            }
+                        }
+                    }
+                }
+                Section("Информация") {
+                    TextField("Название плейлиста", text: $name)
+                    TextField("Автор", text: $author)
+                }
+            }
+            .navigationTitle("Плейлист")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Отмена") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Сохранить") {
+                        library.updatePlaylist(
+                            playlist,
+                            name: name,
+                            author: author,
+                            artworkData: selectedImage?.jpegData(compressionQuality: 0.9),
+                            clearArtwork: clearArtwork
+                        )
+                        dismiss()
+                    }
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
     }
 }
 
