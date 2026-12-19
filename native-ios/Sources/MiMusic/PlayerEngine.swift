@@ -3,6 +3,26 @@ import Combine
 import Foundation
 import MediaPlayer
 
+enum PlaybackPitchMode: String, CaseIterable, Identifiable {
+    case preserve
+    case varispeed
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .preserve: return "Сохранять тон"
+        case .varispeed: return "Менять тон"
+        }
+    }
+
+    var audioTimePitchAlgorithm: AVAudioTimePitchAlgorithm {
+        switch self {
+        case .preserve: return .spectral
+        case .varispeed: return .varispeed
+        }
+    }
+}
+
 @MainActor
 final class PlayerEngine: ObservableObject {
     @Published private(set) var currentTrack: Track?
@@ -16,9 +36,23 @@ final class PlayerEngine: ObservableObject {
     @Published private(set) var queueCurrentPosition: Int?
     @Published var playbackRate: Float = 1.0 {
         didSet {
+            UserDefaults.standard.set(playbackRate, forKey: PreferenceKey.playbackRate)
             if isPlaying { player.rate = playbackRate }
             updatePlaybackState()
         }
+    }
+    @Published var pitchMode: PlaybackPitchMode = .preserve {
+        didSet {
+            UserDefaults.standard.set(pitchMode.rawValue, forKey: PreferenceKey.pitchMode)
+            applyPitchMode()
+        }
+    }
+
+    private enum PreferenceKey {
+        static let playbackRate = "MiMusic.playbackRate"
+        static let pitchMode = "MiMusic.pitchMode"
+        static let shuffle = "MiMusic.shuffle"
+        static let repeatMode = "MiMusic.repeatMode"
     }
 
     private let player = AVPlayer()
@@ -30,6 +64,14 @@ final class PlayerEngine: ObservableObject {
     private var previousProgressTime: TimeInterval?
 
     init() {
+        let defaults = UserDefaults.standard
+        if defaults.object(forKey: PreferenceKey.playbackRate) != nil {
+            let savedRate = defaults.float(forKey: PreferenceKey.playbackRate)
+            playbackRate = [0.75, 1.0, 1.25, 1.5, 2.0].contains(savedRate) ? savedRate : 1.0
+        }
+        pitchMode = PlaybackPitchMode(rawValue: defaults.string(forKey: PreferenceKey.pitchMode) ?? "") ?? .preserve
+        isShuffled = defaults.bool(forKey: PreferenceKey.shuffle)
+        repeatMode = RepeatMode(rawValue: defaults.string(forKey: PreferenceKey.repeatMode) ?? "") ?? .off
         configureAudioSession()
         configureRemoteCommands()
         timeObserver = player.addPeriodicTimeObserver(
@@ -68,8 +110,9 @@ final class PlayerEngine: ObservableObject {
     func play(_ tracks: [Track], startingAt index: Int = 0, fileURL: @escaping (Track) -> URL?) {
         guard !tracks.isEmpty, tracks.indices.contains(index) else { return }
         playbackQueue.replace(with: tracks, startingAt: index)
+        playbackQueue.repeatMode = repeatMode
+        playbackQueue.setShuffle(isShuffled)
         isShuffled = playbackQueue.isShuffled
-        repeatMode = playbackQueue.repeatMode
         fileURLProvider = fileURL
         playCurrent()
         refreshQueueSnapshot()
@@ -136,12 +179,14 @@ final class PlayerEngine: ObservableObject {
     func toggleShuffle() {
         playbackQueue.toggleShuffle()
         isShuffled = playbackQueue.isShuffled
+        UserDefaults.standard.set(isShuffled, forKey: PreferenceKey.shuffle)
         refreshQueueSnapshot()
     }
 
     func cycleRepeatMode() {
         playbackQueue.repeatMode.cycle()
         repeatMode = playbackQueue.repeatMode
+        UserDefaults.standard.set(repeatMode.rawValue, forKey: PreferenceKey.repeatMode)
         refreshQueueSnapshot()
     }
 
@@ -196,6 +241,7 @@ final class PlayerEngine: ObservableObject {
         previousProgressTime = 0
         duration = track.duration
         player.replaceCurrentItem(with: AVPlayerItem(url: url))
+        applyPitchMode()
         player.playImmediately(atRate: playbackRate)
         isPlaying = true
         updateNowPlaying(track)
@@ -211,6 +257,10 @@ final class PlayerEngine: ObservableObject {
         }
         playCurrent()
         refreshQueueSnapshot()
+    }
+
+    private func applyPitchMode() {
+        player.currentItem?.audioTimePitchAlgorithm = pitchMode.audioTimePitchAlgorithm
     }
 
     private func configureAudioSession() {
