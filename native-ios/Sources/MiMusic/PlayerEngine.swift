@@ -141,6 +141,11 @@ final class PlayerEngine: ObservableObject {
         refreshQueueSnapshot()
     }
 
+    func moveQueuedTrack(from source: Int, to destination: Int) {
+        playbackQueue.movePlaybackTrack(from: source, to: destination)
+        refreshQueueSnapshot()
+    }
+
     func removeQueuedTrack(at position: Int) {
         let removedCurrent = playbackQueue.orderedTracks.indices.contains(position)
             && playbackQueue.orderedTracks[position].id == currentTrack?.id
