@@ -31,6 +31,7 @@ final class LibraryStore: ObservableObject {
     private let artistArtworkDirectory: URL
     private var recentTrackIDs: [UUID] = []
     private var trackLookup: [UUID: Track] = [:]
+    private var trackIndexLookup: [UUID: Int] = [:]
     private var artistTrackLookup: [String: [Track]] = [:]
     private var albumTrackLookup: [String: [Track]] = [:]
     private var pendingListeningSeconds: TimeInterval = 0
@@ -58,6 +59,7 @@ final class LibraryStore: ObservableObject {
 
     private func updateFilteredTracks() {
         trackLookup = Dictionary(uniqueKeysWithValues: tracks.map { ($0.id, $0) })
+        trackIndexLookup = Dictionary(uniqueKeysWithValues: tracks.enumerated().map { ($0.element.id, $0.offset) })
         favoriteTracks = tracks.filter(\.isFavorite)
 
         var artistNamesByKey: [String: String] = [:]
@@ -66,11 +68,10 @@ final class LibraryStore: ObservableObject {
         var albumNamesByKey: [String: String] = [:]
 
         for track in tracks {
-            for artist in Set(artistNames(for: track).map(lookupKey(for:))) {
-                artistNamesByKey[artist] = artistNamesByKey[artist] ?? artistNames(for: track).first {
-                    lookupKey(for: $0) == artist
-                }
-                artistTracksByKey[artist, default: []].append(track)
+            let trackArtists = artistNames(for: track)
+            for (key, name) in Dictionary(trackArtists.map { (lookupKey(for: $0), $0) }, uniquingKeysWith: { first, _ in first }) {
+                artistNamesByKey[key] = artistNamesByKey[key] ?? name
+                artistTracksByKey[key, default: []].append(track)
             }
 
             let album = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -175,6 +176,8 @@ final class LibraryStore: ObservableObject {
         let supportedExtensions: Set<String> = ["mp3", "m4a", "aac", "wav", "aif", "aiff", "caf", "flac", "mp4"]
         var imported = 0
         var skipped = 0
+        var importedTracks: [Track] = []
+        var metadataJobs: [(UUID, URL)] = []
 
         for source in urls {
             guard supportedExtensions.contains(source.pathExtension.lowercased()) else {
@@ -189,15 +192,21 @@ final class LibraryStore: ObservableObject {
             do {
                 try FileManager.default.copyItem(at: source, to: destination)
                 let track = Track(title: source.deletingPathExtension().lastPathComponent, fileName: destinationName)
-                tracks.append(track)
+                importedTracks.append(track)
+                metadataJobs.append((track.id, destination))
                 imported += 1
-                Task { await enrichMetadata(for: track.id, at: destination) }
             } catch {
                 skipped += 1
                 print("Import failed for \(source.lastPathComponent): \(error)")
             }
         }
 
+        if !importedTracks.isEmpty {
+            tracks.append(contentsOf: importedTracks)
+        }
+        for (id, destination) in metadataJobs {
+            Task { await enrichMetadata(for: id, at: destination) }
+        }
         save()
         if imported == 0 && skipped == 0 {
             lastImportSummary = "Не выбраны файлы для импорта."
@@ -218,21 +227,23 @@ final class LibraryStore: ObservableObject {
         let artist = metadata.first(where: { $0.commonKey?.rawValue == "artist" })?.stringValue
         let album = metadata.first(where: { $0.commonKey?.rawValue == "albumName" })?.stringValue
         let artworkData = metadata.first(where: { $0.commonKey?.rawValue == "artwork" })?.dataValue
-        guard let index = tracks.firstIndex(where: { $0.id == id }) else { return }
-        if let title, !title.isEmpty { tracks[index].title = title }
-        if let artist, !artist.isEmpty { tracks[index].artist = artist }
-        if let album, !album.isEmpty { tracks[index].album = album }
-        if duration.isFinite && duration > 0 { tracks[index].duration = duration }
-        if tracks[index].artworkFileName == nil, let artworkData, !artworkData.isEmpty {
+        guard let index = trackIndexLookup[id] else { return }
+        var updatedTrack = tracks[index]
+        if let title, !title.isEmpty { updatedTrack.title = title }
+        if let artist, !artist.isEmpty { updatedTrack.artist = artist }
+        if let album, !album.isEmpty { updatedTrack.album = album }
+        if duration.isFinite && duration > 0 { updatedTrack.duration = duration }
+        if updatedTrack.artworkFileName == nil, let artworkData, !artworkData.isEmpty {
             let name = "\(id.uuidString).artwork"
             let destination = artworkDirectory.appendingPathComponent(name)
             do {
                 try artworkData.write(to: destination, options: .atomic)
-                tracks[index].artworkFileName = name
+                updatedTrack.artworkFileName = name
             } catch {
                 print("Artwork extraction failed for \(id): \(error)")
             }
         }
+        tracks[index] = updatedTrack
         save()
     }
 
@@ -324,7 +335,7 @@ final class LibraryStore: ObservableObject {
     }
 
     func updateArtwork(for track: Track, imageData: Data?) {
-        guard let index = tracks.firstIndex(where: { $0.id == track.id }) else { return }
+        guard let index = trackIndexLookup[track.id] else { return }
         let fileName = "\(track.id.uuidString).jpg"
         let destination = artworkDirectory.appendingPathComponent(fileName)
 
@@ -346,7 +357,7 @@ final class LibraryStore: ObservableObject {
     }
 
     func updateMetadata(for track: Track, title: String, artist: String, album: String) {
-        guard let index = tracks.firstIndex(where: { $0.id == track.id }) else { return }
+        guard let index = trackIndexLookup[track.id] else { return }
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanArtist = artist.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanAlbum = album.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -358,7 +369,7 @@ final class LibraryStore: ObservableObject {
     }
 
     func toggleFavorite(_ track: Track) {
-        guard let index = tracks.firstIndex(where: { $0.id == track.id }) else { return }
+        guard let index = trackIndexLookup[track.id] else { return }
         tracks[index].isFavorite.toggle()
         save()
     }
@@ -516,7 +527,8 @@ final class LibraryStore: ObservableObject {
         playlists = restoredPlaylists
         if let data = entries["metadata/recent.json"],
            let ids = try? JSONDecoder().decode([UUID].self, from: data) {
-            recentTrackIDs = ids.filter { id in tracks.contains(where: { $0.id == id }) }
+            let availableTrackIDs = Set(tracks.map(\.id))
+            recentTrackIDs = ids.filter { availableTrackIDs.contains($0) }
         } else { recentTrackIDs = [] }
         if let data = entries["metadata/artists.json"],
            let profiles = try? JSONDecoder().decode([String: ArtistProfile].self, from: data) {
@@ -543,7 +555,8 @@ final class LibraryStore: ObservableObject {
            let decoded = try? JSONDecoder().decode([UUID].self, from: data) {
             recentTrackIDs = decoded
         }
-        recentTrackIDs = recentTrackIDs.filter { id in tracks.contains(where: { $0.id == id }) }
+        let availableTrackIDs = Set(tracks.map(\.id))
+        recentTrackIDs = recentTrackIDs.filter { availableTrackIDs.contains($0) }
         if let data = try? Data(contentsOf: artistProfilesURL),
            let decoded = try? JSONDecoder().decode([String: ArtistProfile].self, from: data) {
             artistProfiles = decoded
