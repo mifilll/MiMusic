@@ -119,6 +119,19 @@ final class PlayerEngine: ObservableObject {
         updatePlaybackState()
     }
 
+    func stopCurrentTrack() {
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+        currentTrack = nil
+        isPlaying = false
+        currentTime = 0
+        duration = 0
+        previousProgressTime = nil
+        lastNowPlayingInfoUpdate = 0
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        MPNowPlayingInfoCenter.default().playbackState = .stopped
+    }
+
     func resume() {
         guard currentTrack != nil else { return }
         if duration > 0, currentTime >= duration - 0.25 {
