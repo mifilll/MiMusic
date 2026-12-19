@@ -36,6 +36,7 @@ final class PlayerEngine: ObservableObject {
     private let player = AVPlayer()
     private var playbackQueue = PlaybackQueue()
     private var timeObserver: Any?
+    private var remoteCommandTargets: [(command: MPRemoteCommand, target: Any)] = []
     private var fileURLProvider: ((Track) -> URL?)?
     var onTrackStarted: ((Track) -> Void)?
     var onArtworkRequested: ((Track) -> UIImage?)?
@@ -69,6 +70,9 @@ final class PlayerEngine: ObservableObject {
 
     deinit {
         if let timeObserver { player.removeTimeObserver(timeObserver) }
+        for registration in remoteCommandTargets {
+            registration.command.removeTarget(registration.target)
+        }
         NotificationCenter.default.removeObserver(self)
     }
 
@@ -294,26 +298,45 @@ final class PlayerEngine: ObservableObject {
 
     private func configureRemoteCommands() {
         let center = MPRemoteCommandCenter.shared()
-        center.playCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.resume() }; return .success
+
+        let playTarget = center.playCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.resume() }
+            return .success
         }
-        center.pauseCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.pause() }; return .success
+        remoteCommandTargets.append((center.playCommand, playTarget))
+
+        let pauseTarget = center.pauseCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.pause() }
+            return .success
         }
-        center.togglePlayPauseCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.togglePlayback() }; return .success
+        remoteCommandTargets.append((center.pauseCommand, pauseTarget))
+
+        let toggleTarget = center.togglePlayPauseCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.togglePlayback() }
+            return .success
         }
-        center.nextTrackCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.next() }; return .success
+        remoteCommandTargets.append((center.togglePlayPauseCommand, toggleTarget))
+
+        let nextTarget = center.nextTrackCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.next() }
+            return .success
         }
-        center.previousTrackCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.previous() }; return .success
+        remoteCommandTargets.append((center.nextTrackCommand, nextTarget))
+
+        let previousTarget = center.previousTrackCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.previous() }
+            return .success
         }
-        center.changePlaybackPositionCommand.addTarget { [weak self] event in
-            guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
+        remoteCommandTargets.append((center.previousTrackCommand, previousTarget))
+
+        let positionTarget = center.changePlaybackPositionCommand.addTarget { [weak self] event in
+            guard let event = event as? MPChangePlaybackPositionCommandEvent else {
+                return .commandFailed
+            }
             Task { @MainActor in self?.seek(to: event.positionTime) }
             return .success
         }
+        remoteCommandTargets.append((center.changePlaybackPositionCommand, positionTarget))
     }
 
     private func updatePlaybackState() {
