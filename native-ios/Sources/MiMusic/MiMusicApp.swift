@@ -586,7 +586,7 @@ private struct PlaylistDetailView: View {
 private struct PlaylistMetadataEditor: View {
     let playlist: MusicPlaylist
     @ObservedObject var library: LibraryStore
-    @Environment(\\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var dismiss
     @State private var name: String
     @State private var author: String
     @State private var selectedCover: PhotosPickerItem?
