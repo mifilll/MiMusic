@@ -27,6 +27,7 @@ final class LibraryStore: ObservableObject {
     private let artistProfilesURL: URL
     private let artistArtworkDirectory: URL
     private var recentTrackIDs: [UUID] = []
+    private var trackLookup: [UUID: Track] = [:]
     private var pendingListeningSeconds: TimeInterval = 0
 
     init() {
@@ -51,6 +52,7 @@ final class LibraryStore: ObservableObject {
     }
 
     private func updateFilteredTracks() {
+        trackLookup = Dictionary(uniqueKeysWithValues: tracks.map { ($0.id, $0) })
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else {
             filteredTracks = tracks
@@ -133,7 +135,7 @@ final class LibraryStore: ObservableObject {
     }
 
     func tracks(in playlist: MusicPlaylist) -> [Track] {
-        playlist.trackIDs.compactMap { id in tracks.first(where: { $0.id == id }) }
+        playlist.trackIDs.compactMap { trackLookup[$0] }
     }
 
     func fileURL(for track: Track) -> URL {
