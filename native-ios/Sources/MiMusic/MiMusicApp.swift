@@ -478,12 +478,7 @@ private struct TrackRow: View {
             Button(action: play) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 9).fill(.white.opacity(0.09))
-                    if let artworkURL, let image = UIImage(contentsOfFile: artworkURL.path) {
-                        Image(uiImage: image).resizable().scaledToFill()
-                    } else {
-                        Image(systemName: isCurrent ? "waveform" : "music.note")
-                            .foregroundStyle(isCurrent ? Color.white : Color.secondary)
-                    }
+                    ArtworkThumbnail(url: artworkURL, fallback: isCurrent ? "waveform" : "music.note")
                 }.frame(width: 44, height: 44).clipShape(RoundedRectangle(cornerRadius: 9))
             }.buttonStyle(.plain)
             Button(action: play) {
@@ -825,13 +820,20 @@ private struct MiniPlayer: View {
     }
 }
 
-private struct MiniArtwork: View {
+
+private struct ArtworkThumbnail: View {
     let url: URL?
+    let fallback: String
+    var prominentFallback = false
+    @State private var image: UIImage?
+
     var body: some View {
         Group {
-            if let url, let image = UIImage(contentsOfFile: url.path) {
-                Image(uiImage: image).resizable().scaledToFill()
-            } else {
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else if prominentFallback {
                 ZStack {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .fill(
@@ -842,14 +844,33 @@ private struct MiniArtwork: View {
                                 endPoint: .bottomTrailing
                             )
                         )
-                    Image(systemName: "waveform")
+                    Image(systemName: fallback)
                         .font(.system(size: 19, weight: .medium))
                         .foregroundStyle(.white.opacity(0.92))
                 }
+            } else {
+                Image(systemName: fallback)
+                    .foregroundStyle(.secondary)
             }
         }
-        .frame(width: 44, height: 44)
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .task(id: url) {
+            guard let url else {
+                image = nil
+                return
+            }
+            image = await Task.detached(priority: .userInitiated) {
+                UIImage(contentsOfFile: url.path)
+            }.value
+        }
+    }
+}
+
+private struct MiniArtwork: View {
+    let url: URL?
+    var body: some View {
+        ArtworkThumbnail(url: url, fallback: "waveform", prominentFallback: true)
+            .frame(width: 44, height: 44)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }
 
