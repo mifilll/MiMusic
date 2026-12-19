@@ -11,6 +11,7 @@ final class LibraryStore: ObservableObject {
     @Published private(set) var lastImportSummary: String?
     @Published private(set) var lastLibraryImportSummary: String?
     @Published private(set) var recentTracks: [Track] = []
+    @Published private(set) var artistProfiles: [String: ArtistProfile] = [:]
 
     private let audioDirectory: URL
     private let artworkDirectory: URL
@@ -18,7 +19,10 @@ final class LibraryStore: ObservableObject {
     private let manifestURL: URL
     private let playlistsURL: URL
     private let recentURL: URL
+    private let artistProfilesURL: URL
+    private let artistArtworkDirectory: URL
     private var recentTrackIDs: [UUID] = []
+    private var pendingListeningSeconds: TimeInterval = 0
 
     init() {
         let support = (try? FileManager.default.url(
@@ -31,9 +35,12 @@ final class LibraryStore: ObservableObject {
         manifestURL = support.appendingPathComponent("library.json")
         playlistsURL = support.appendingPathComponent("playlists.json")
         recentURL = support.appendingPathComponent("recently-played.json")
+        artistProfilesURL = support.appendingPathComponent("artist-profiles.json")
+        artistArtworkDirectory = support.appendingPathComponent("ArtistArtwork", isDirectory: true)
         try? FileManager.default.createDirectory(at: audioDirectory, withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(at: artworkDirectory, withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(at: playlistArtworkDirectory, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: artistArtworkDirectory, withIntermediateDirectories: true)
         load()
     }
 
@@ -196,11 +203,80 @@ final class LibraryStore: ObservableObject {
 
     func recordPlayback(_ track: Track) {
         guard tracks.contains(where: { $0.id == track.id }) else { return }
+        for artist in artistNames(for: track) {
+            var profile = artistProfiles[artistProfileKey(artist)] ?? ArtistProfile()
+            profile.playCount += 1
+            artistProfiles[artistProfileKey(artist)] = profile
+        }
+        saveArtistProfiles()
         recentTrackIDs.removeAll { $0 == track.id }
         recentTrackIDs.insert(track.id, at: 0)
         recentTrackIDs = Array(recentTrackIDs.prefix(50))
         refreshRecentTracks()
         saveRecentTracks()
+    }
+
+    func artistProfile(for artist: String) -> ArtistProfile {
+        artistProfiles[artistProfileKey(artist)] ?? ArtistProfile()
+    }
+
+    func artistArtworkURL(for artist: String) -> URL? {
+        guard let name = artistProfile(for: artist).artworkFileName else { return nil }
+        let url = artistArtworkDirectory.appendingPathComponent(name)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    func updateArtistArtwork(for artist: String, imageData: Data?) {
+        let key = artistProfileKey(artist)
+        var profile = artistProfiles[key] ?? ArtistProfile()
+        let fileName = UUID().uuidString + ".jpg"
+        let destination = artistArtworkDirectory.appendingPathComponent(fileName)
+        if let imageData {
+            do {
+                try imageData.write(to: destination, options: .atomic)
+                if let oldName = profile.artworkFileName {
+                    try? FileManager.default.removeItem(at: artistArtworkDirectory.appendingPathComponent(oldName))
+                }
+                profile.artworkFileName = fileName
+            } catch {
+                print("Artist artwork save failed for \(artist): \(error)")
+                return
+            }
+        } else {
+            if let oldName = profile.artworkFileName {
+                try? FileManager.default.removeItem(at: artistArtworkDirectory.appendingPathComponent(oldName))
+            }
+            profile.artworkFileName = nil
+        }
+        artistProfiles[key] = profile
+        saveArtistProfiles()
+    }
+
+    func recordListening(_ track: Track, seconds: TimeInterval) {
+        guard seconds.isFinite, seconds > 0, seconds <= 2.5,
+              tracks.contains(where: { $0.id == track.id }) else { return }
+        let artists = artistNames(for: track)
+        guard !artists.isEmpty else { return }
+        for artist in artists {
+            let key = artistProfileKey(artist)
+            var profile = artistProfiles[key] ?? ArtistProfile()
+            profile.listenedSeconds += seconds
+            artistProfiles[key] = profile
+        }
+        pendingListeningSeconds += seconds
+        if pendingListeningSeconds >= 10 {
+            pendingListeningSeconds = 0
+            saveArtistProfiles()
+        }
+    }
+
+    private func artistProfileKey(_ artist: String) -> String {
+        artist.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    private func saveArtistProfiles() {
+        guard let data = try? JSONEncoder().encode(artistProfiles) else { return }
+        try? data.write(to: artistProfilesURL, options: .atomic)
     }
 
     private func refreshRecentTracks() {
@@ -354,6 +430,10 @@ final class LibraryStore: ObservableObject {
             recentTrackIDs = decoded
         }
         recentTrackIDs = recentTrackIDs.filter { id in tracks.contains(where: { $0.id == id }) }
+        if let data = try? Data(contentsOf: artistProfilesURL),
+           let decoded = try? JSONDecoder().decode([String: ArtistProfile].self, from: data) {
+            artistProfiles = decoded
+        }
         refreshRecentTracks()
     }
 
@@ -379,4 +459,10 @@ private extension JSONEncoder {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         return encoder
     }
+}
+
+struct ArtistProfile: Codable, Hashable {
+    var playCount: Int = 0
+    var listenedSeconds: TimeInterval = 0
+    var artworkFileName: String? = nil
 }
