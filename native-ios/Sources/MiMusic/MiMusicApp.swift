@@ -428,7 +428,7 @@ private struct MusicWaveView: View {
     let accent: Color
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: !isPlaying)) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: !isPlaying)) { timeline in
             Canvas { context, size in
                 let phase = isPlaying ? timeline.date.timeIntervalSinceReferenceDate : 0
                 let center = size.height * 0.53
@@ -438,12 +438,12 @@ private struct MusicWaveView: View {
                     Color.white.opacity(0.58)
                 ]
 
-                for layer in 0..<5 {
+                for layer in 0..<4 {
                     var path = Path()
                     let layerPhase = phase * (0.62 + Double(layer) * 0.11) + Double(layer) * 0.82
                     let amplitude = size.height * (isPlaying ? 0.15 : 0.075) * (1.0 - Double(layer) * 0.105)
-                    for step in 0...100 {
-                        let progress = Double(step) / 100.0
+                    for step in 0...80 {
+                        let progress = Double(step) / 80.0
                         let x = CGFloat(progress) * size.width
                         let envelope = pow(max(0, sin(progress * .pi)), 0.72)
                         let wave = sin(progress * 13.5 + layerPhase)
