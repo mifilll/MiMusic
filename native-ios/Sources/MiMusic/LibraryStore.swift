@@ -472,8 +472,8 @@ final class LibraryStore: ObservableObject {
             guard parts.count == 2, let folder = destinations[String(parts[0])] else { continue }
             let name = String(parts[1])
             guard name != ".", name != "..", !name.contains("\\"),
-                  !name.contains("/"), let safeName = name else { continue }
-            let destination = folder.appendingPathComponent(safeName)
+                  !name.contains("/") else { continue }
+            let destination = folder.appendingPathComponent(name)
             do { try data.write(to: destination, options: .atomic); restoredFiles += 1 }
             catch { print("Backup file restore failed for \(name): \(error)") }
         }
