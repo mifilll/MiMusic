@@ -122,115 +122,342 @@ private struct LibraryView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                if library.tracks.isEmpty {
-                    EmptyLibraryView { showingImporter = true }
-                } else {
-                    List {
-                        Section {
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 28) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("ТВОЯ МУЗЫКА")
+                            .font(.caption2.weight(.bold))
+                            .tracking(2.4)
+                            .foregroundStyle(.white.opacity(0.42))
+                        Text("Слушай своё.")
+                            .font(.system(size: 34, weight: .bold, design: .rounded))
+                            .tracking(-1.1)
+                            .foregroundStyle(.white)
+                        Text("Вся коллекция — в одном месте")
+                            .font(.subheadline)
+                            .foregroundStyle(.white.opacity(0.48))
+                    }
+                    .padding(.top, 8)
+
+                    ZStack(alignment: .bottomLeading) {
+                        RoundedRectangle(cornerRadius: 28, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        Color(red: 0.10, green: 0.15, blue: 0.24),
+                                        Color(red: 0.075, green: 0.075, blue: 0.14),
+                                        Color(red: 0.035, green: 0.04, blue: 0.075)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                        MusicWaveView(isPlaying: player.isPlaying)
+                            .frame(height: 154)
+                            .padding(.horizontal, 4)
+                            .padding(.top, 4)
+                            .mask {
+                                LinearGradient(
+                                    colors: [.clear, .white.opacity(0.75), .white],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            }
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack(spacing: 7) {
+                                Circle()
+                                    .fill(player.isPlaying ? Color(red: 0.40, green: 0.88, blue: 0.78) : .white.opacity(0.45))
+                                    .frame(width: 6, height: 6)
+                                Text(player.isPlaying ? "СЕЙЧАС ИГРАЕТ" : "ТВОЯ МЕДИАТЕКА")
+                                    .font(.caption2.weight(.bold))
+                                    .tracking(1.7)
+                                    .foregroundStyle(.white.opacity(0.58))
+                            }
+                            Text(player.currentTrack?.title ?? "Музыка начинается здесь")
+                                .font(.title3.weight(.bold))
+                                .lineLimit(1)
+                                .foregroundStyle(.white)
+                            Text(player.currentTrack?.artist ?? "\(library.tracks.count) треков в твоей коллекции")
+                                .font(.subheadline)
+                                .lineLimit(1)
+                                .foregroundStyle(.white.opacity(0.58))
                             HStack(spacing: 12) {
-                                Image(systemName: "music.note")
-                                    .font(.title2).frame(width: 48, height: 48)
-                                    .background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text("\(library.tracks.count) треков").font(.headline)
-                                    Text("Локальная музыкальная коллекция").font(.caption).foregroundStyle(.secondary)
+                                Button {
+                                    if let current = player.currentTrack {
+                                        player.togglePlayback()
+                                    } else if !library.tracks.isEmpty {
+                                        play(library.tracks, at: 0)
+                                    }
+                                } label: {
+                                    Label(player.isPlaying ? "Пауза" : "Слушать", systemImage: player.isPlaying ? "pause.fill" : "play.fill")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(.black)
+                                        .padding(.horizontal, 17)
+                                        .padding(.vertical, 11)
+                                        .background(.white, in: Capsule())
                                 }
+                                .buttonStyle(.plain)
+                                .disabled(library.tracks.isEmpty && player.currentTrack == nil)
+                                Text("\(library.tracks.count) треков")
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(.white.opacity(0.48))
+                            }
+                            .padding(.top, 3)
+                        }
+                        .padding(22)
+                    }
+                    .frame(height: 244)
+                    .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 28, style: .continuous)
+                            .stroke(.white.opacity(0.09), lineWidth: 1)
+                    }
+                    .shadow(color: Color(red: 0.24, green: 0.34, blue: 0.72).opacity(0.12), radius: 26, y: 12)
+
+                    if !library.recentTracks.isEmpty {
+                        VStack(alignment: .leading, spacing: 14) {
+                            HStack {
+                                sectionHeading("Недавно слушал")
                                 Spacer()
-                                Button { play(library.tracks, at: 0) } label: {
-                                    Image(systemName: "play.fill").font(.title3)
-                                        .frame(width: 42, height: 42)
-                                        .background(.white, in: Circle()).foregroundStyle(.black)
-                                }.disabled(library.tracks.isEmpty)
-                            }.padding(.vertical, 6).listRowBackground(Color.clear)
-                        }
-                        Section("Обзор медиатеки") {
-                            NavigationLink {
-                                ArtistBrowserView(library: library, player: player)
-                            } label: {
-                                Label {
-                                    HStack {
-                                        Text("Исполнители")
-                                        Spacer()
-                                        Text("\(library.artists.count)")
-                                            .foregroundStyle(.secondary)
-                                    }
-                                } icon: {
-                                    Image(systemName: "person.2")
-                                        .frame(width: 30)
-                                }
+                                Text("ИСТОРИЯ")
+                                    .font(.caption2.weight(.bold))
+                                    .tracking(1.2)
+                                    .foregroundStyle(.white.opacity(0.34))
                             }
-                            NavigationLink {
-                                AlbumBrowserView(library: library, player: player)
-                            } label: {
-                                Label {
-                                    HStack {
-                                        Text("Альбомы")
-                                        Spacer()
-                                        Text("\(library.albums.count)")
-                                            .foregroundStyle(.secondary)
-                                    }
-                                } icon: {
-                                    Image(systemName: "square.stack")
-                                        .frame(width: 30)
-                                }
-                            }
-                        }
-                        Section("Все треки") {
-                            ForEach(library.filteredTracks) { track in
-                                TrackRow(track: track,
-                                         isCurrent: player.currentTrack?.id == track.id,
-                                         artworkURL: library.artworkURL(for: track),
-                                         play: { play(library.filteredTracks, at: library.filteredTracks.firstIndex(of: track) ?? 0) },
-                                         favorite: { library.toggleFavorite(track) }).equatable()
-                                .swipeActions(edge: .trailing) {
-                                    Button(role: .destructive) { library.delete(track) } label: {
-                                        Label("Удалить", systemImage: "trash")
-                                    }
-                                }
-                                .contextMenu {
-                                    Button {
-                                        editingTrack = track
-                                    } label: {
-                                        Label("Изменить информацию", systemImage: "pencil")
-                                    }
-                                    if track.isFavorite {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(alignment: .top, spacing: 14) {
+                                    ForEach(Array(library.recentTracks.prefix(12).enumerated()), id: \.element.id) { index, track in
                                         Button {
-                                            library.toggleFavorite(track)
+                                            play(library.recentTracks, at: index)
                                         } label: {
-                                            Label("Убрать из избранного", systemImage: "heart.slash")
+                                            VStack(alignment: .leading, spacing: 8) {
+                                                ArtworkThumbnail(url: library.artworkURL(for: track), fallback: "waveform", prominentFallback: true)
+                                                    .frame(width: 118, height: 118)
+                                                    .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+                                                Text(track.title)
+                                                    .font(.subheadline.weight(.semibold))
+                                                    .foregroundStyle(.white.opacity(0.92))
+                                                    .lineLimit(1)
+                                                    .frame(width: 118, alignment: .leading)
+                                                Text(track.artist)
+                                                    .font(.caption)
+                                                    .foregroundStyle(.white.opacity(0.46))
+                                                    .lineLimit(1)
+                                                    .frame(width: 118, alignment: .leading)
+                                            }
                                         }
-                                    } else {
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if !library.playlists.isEmpty {
+                        VStack(alignment: .leading, spacing: 14) {
+                            sectionHeading("Твои плейлисты")
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 12) {
+                                    ForEach(library.playlists) { playlist in
+                                        NavigationLink {
+                                            PlaylistDetailView(playlist: playlist, library: library, player: player)
+                                        } label: {
+                                            VStack(alignment: .leading, spacing: 9) {
+                                                ArtworkThumbnail(
+                                                    url: library.playlistArtworkURL(for: playlist),
+                                                    fallback: "music.note.list",
+                                                    prominentFallback: true
+                                                )
+                                                .frame(width: 148, height: 148)
+                                                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                                Text(playlist.name)
+                                                    .font(.subheadline.weight(.semibold))
+                                                    .foregroundStyle(.white)
+                                                    .lineLimit(1)
+                                                    .frame(width: 148, alignment: .leading)
+                                                Text("\(library.tracks(in: playlist).count) треков")
+                                                    .font(.caption)
+                                                    .foregroundStyle(.white.opacity(0.46))
+                                                    .frame(width: 148, alignment: .leading)
+                                            }
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack(alignment: .firstTextBaseline) {
+                            sectionHeading("Все треки")
+                            Spacer()
+                            Text("\(library.filteredTracks.count)")
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.white.opacity(0.42))
+                        }
+
+                        if library.tracks.isEmpty {
+                            Button { showingImporter = true } label: {
+                                HStack(spacing: 14) {
+                                    Image(systemName: "plus")
+                                        .font(.title3.weight(.semibold))
+                                        .foregroundStyle(.white)
+                                        .frame(width: 48, height: 48)
+                                        .background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 15))
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text("Добавь свою музыку")
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(.white)
+                                        Text("Импортируй аудиофайлы с iPhone")
+                                            .font(.caption)
+                                            .foregroundStyle(.white.opacity(0.48))
+                                    }
+                                    Spacer()
+                                    Image(systemName: "arrow.up.right")
+                                        .foregroundStyle(.white.opacity(0.38))
+                                }
+                                .padding(15)
+                                .background(.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 20))
+                            }
+                            .buttonStyle(.plain)
+                        } else if library.filteredTracks.isEmpty {
+                            Text("Ничего не найдено")
+                                .font(.subheadline)
+                                .foregroundStyle(.white.opacity(0.48))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 30)
+                        } else {
+                            LazyVStack(spacing: 5) {
+                                ForEach(library.filteredTracks) { track in
+                                    TrackRow(
+                                        track: track,
+                                        isCurrent: player.currentTrack?.id == track.id,
+                                        artworkURL: library.artworkURL(for: track),
+                                        play: { play(library.filteredTracks, at: library.filteredTracks.firstIndex(of: track) ?? 0) },
+                                        favorite: { library.toggleFavorite(track) }
+                                    )
+                                    .equatable()
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 4)
+                                    .background(.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                                    .swipeActions(edge: .trailing) {
+                                        Button(role: .destructive) { library.delete(track) } label: {
+                                            Label("Удалить", systemImage: "trash")
+                                        }
+                                    }
+                                    .contextMenu {
+                                        Button {
+                                            editingTrack = track
+                                        } label: {
+                                            Label("Изменить информацию", systemImage: "pencil")
+                                        }
                                         Button {
                                             library.toggleFavorite(track)
                                         } label: {
-                                            Label("В избранное", systemImage: "heart")
+                                            Label(track.isFavorite ? "Убрать из избранного" : "В избранное",
+                                                  systemImage: track.isFavorite ? "heart.slash" : "heart")
                                         }
                                     }
                                 }
                             }
                         }
                     }
-                    .listStyle(.insetGrouped)
-                    .searchable(text: $library.searchText, prompt: "Трек, исполнитель или альбом")
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 12)
+                .padding(.bottom, 120)
+            }
+            .background(Color(red: 0.025, green: 0.027, blue: 0.038))
+            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $library.searchText, prompt: "Трек, исполнитель или альбом")
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Text("MiMusic")
+                        .font(.system(size: 23, weight: .bold, design: .rounded))
+                        .tracking(-0.7)
+                        .foregroundStyle(.white)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showingImporter = true } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 36, height: 36)
+                            .background(.white.opacity(0.09), in: Circle())
+                    }
+                    .accessibilityLabel("Импортировать музыку")
                 }
             }
-            .navigationTitle("MiMusic")
             .sheet(item: $editingTrack) { track in
                 TrackMetadataEditor(track: track) { title, artist, album in
                     library.updateMetadata(for: track, title: title, artist: artist, album: album)
                 }
             }
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button { showingImporter = true } label: { Image(systemName: "plus") }
-                }
-            }
         }
+    }
+
+    private func sectionHeading(_ title: String) -> some View {
+        Text(title)
+            .font(.title3.weight(.bold))
+            .tracking(-0.35)
+            .foregroundStyle(.white)
     }
 
     private func play(_ tracks: [Track], at index: Int) {
         player.play(tracks, startingAt: index, fileURL: library.fileURL)
+    }
+}
+
+private struct MusicWaveView: View {
+    let isPlaying: Bool
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: !isPlaying)) { timeline in
+            Canvas { context, size in
+                let phase = isPlaying ? timeline.date.timeIntervalSinceReferenceDate : 0
+                let center = size.height * 0.53
+                let colors: [Color] = [
+                    Color(red: 0.40, green: 0.91, blue: 0.82),
+                    Color(red: 0.34, green: 0.66, blue: 0.98),
+                    Color(red: 0.64, green: 0.48, blue: 0.98)
+                ]
+
+                for layer in 0..<5 {
+                    var path = Path()
+                    let layerPhase = phase * (0.62 + Double(layer) * 0.11) + Double(layer) * 0.82
+                    let amplitude = size.height * (isPlaying ? 0.15 : 0.075) * (1.0 - Double(layer) * 0.105)
+                    for step in 0...100 {
+                        let progress = Double(step) / 100.0
+                        let x = CGFloat(progress) * size.width
+                        let envelope = pow(max(0, sin(progress * .pi)), 0.72)
+                        let wave = sin(progress * 13.5 + layerPhase)
+                            + 0.42 * sin(progress * 25.0 - layerPhase * 0.72)
+                            + 0.18 * cos(progress * 39.0 + layerPhase * 0.4)
+                        let y = center + CGFloat(wave * envelope) * amplitude
+                        if step == 0 { path.move(to: CGPoint(x: x, y: y)) }
+                        else { path.addLine(to: CGPoint(x: x, y: y)) }
+                    }
+
+                    let color = colors[layer % colors.count]
+                    context.stroke(
+                        path,
+                        with: .linearGradient(
+                            Gradient(colors: [colors[0].opacity(0.12), color.opacity(0.92), colors[2].opacity(0.22)]),
+                            startPoint: CGPoint(x: 0, y: 0),
+                            endPoint: CGPoint(x: size.width, y: size.height)
+                        ),
+                        style: StrokeStyle(
+                            lineWidth: layer == 0 ? 2.8 : 1.35,
+                            lineCap: .round,
+                            lineJoin: .round
+                        )
+                    )
+                }
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 
@@ -518,7 +745,9 @@ private struct TrackRow: View, Equatable {
                 Image(systemName: track.isFavorite ? "heart.fill" : "heart")
                     .foregroundStyle(track.isFavorite ? Color.pink : Color.secondary)
             }.buttonStyle(.plain)
-        }.padding(.vertical, 3)
+        }
+        .padding(.vertical, 7)
+        .padding(.horizontal, 3)
     }
 }
 
@@ -756,6 +985,7 @@ private struct MiniPlayer: View {
     let isPlaying: Bool
     let artworkURL: URL?
     @ObservedObject var progress: PlayerProgress
+    @State private var accentColor = Color(red: 0.40, green: 0.72, blue: 0.92)
     var togglePlayback: () -> Void
     var next: () -> Void
     var open: () -> Void
@@ -824,9 +1054,10 @@ private struct MiniPlayer: View {
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(.white.opacity(0.10), lineWidth: 1)
+                .stroke(accentColor.opacity(0.24), lineWidth: 1)
         }
-        .shadow(color: .black.opacity(0.28), radius: 14, y: 5)
+        .shadow(color: .black.opacity(0.30), radius: 14, y: 5)
+        .shadow(color: accentColor.opacity(0.12), radius: 18, y: 3)
         .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .simultaneousGesture(
             DragGesture(minimumDistance: 14)
@@ -837,6 +1068,13 @@ private struct MiniPlayer: View {
                 }
         )
         .accessibilityHint("Смахни вниз, чтобы скрыть мини-плеер")
+        .task(id: artworkURL) {
+            let image = await Task.detached(priority: .utility) {
+                artworkURL.flatMap { ArtworkImageCache.image(at: $0, maxPixelSize: 96) }
+            }.value
+            guard !Task.isCancelled else { return }
+            accentColor = ArtworkPalette.averageColor(from: image)
+        }
     }
 }
 
@@ -936,65 +1174,65 @@ private struct NowPlayingView: View {
     @State private var selectedArtwork: PhotosPickerItem?
     @State private var isScrubbing = false
     @State private var scrubTime: TimeInterval = 0
+    @State private var accentColor = Color(red: 0.40, green: 0.72, blue: 0.92)
+
+    private var currentArtworkURL: URL? {
+        player.currentTrack.flatMap { library.artworkURL(for: $0) }
+    }
 
     var body: some View {
         NavigationStack {
             ZStack {
-                LinearGradient(
-                    colors: [
-                        Color(red: 0.13, green: 0.15, blue: 0.21),
-                        Color(red: 0.055, green: 0.06, blue: 0.085),
-                        .black
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                .ignoresSafeArea()
+                ArtworkBackdrop(url: currentArtworkURL, accent: $accentColor)
 
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 25) {
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("MIMUSIC PLAYER")
+                                Text("MIMUSIC")
                                     .font(.caption2.weight(.bold))
-                                    .tracking(2.2)
+                                    .tracking(2.4)
                                     .foregroundStyle(.white.opacity(0.48))
                                 Text("Сейчас играет")
                                     .font(.title2.bold())
+                                    .tracking(-0.5)
                                     .foregroundStyle(.white)
                             }
                             Spacer()
-                            Image(systemName: "airplayaudio")
-                                .font(.title3)
-                                .foregroundStyle(.white.opacity(0.65))
-                                .padding(12)
-                                .background(.white.opacity(0.07), in: Circle())
+                            Button { showingQueue = true } label: {
+                                Image(systemName: "list.bullet")
+                                    .font(.system(size: 17, weight: .semibold))
+                                    .foregroundStyle(.white.opacity(0.84))
+                                    .frame(width: 43, height: 43)
+                                    .background(.ultraThinMaterial, in: Circle())
+                                    .overlay(Circle().stroke(.white.opacity(0.12), lineWidth: 1))
+                            }
+                            .disabled(player.queueTracks.isEmpty)
                         }
                         .padding(.horizontal, 24)
-                        .padding(.top, 18)
+                        .padding(.top, 24)
 
-                        AlbumArtwork(
-                            track: player.currentTrack,
-                            artworkURL: player.currentTrack.flatMap { library.artworkURL(for: $0) }
-                        )
-                        .frame(maxWidth: 350)
-                        .aspectRatio(1, contentMode: .fit)
-                        .padding(.horizontal, 24)
-                        .frame(maxWidth: .infinity)
+                        AlbumArtwork(track: player.currentTrack, artworkURL: currentArtworkURL)
+                            .frame(maxWidth: 340)
+                            .aspectRatio(1, contentMode: .fit)
+                            .padding(.horizontal, 25)
+                            .frame(maxWidth: .infinity)
+                            .shadow(color: accentColor.opacity(0.23), radius: 34, y: 16)
+                            .animation(.easeInOut(duration: 0.65), value: player.currentTrack?.id)
 
                         if let track = player.currentTrack {
                             HStack(spacing: 18) {
                                 PhotosPicker(selection: $selectedArtwork, matching: .images) {
-                                    Label("Изменить обложку", systemImage: "photo")
-                                        .font(.subheadline.weight(.medium))
-                                        .foregroundStyle(.white.opacity(0.82))
+                                    Label("Обложка", systemImage: "photo")
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(.white.opacity(0.62))
                                 }
                                 Button(role: .destructive) {
                                     library.updateArtwork(for: track, imageData: nil)
                                 } label: {
                                     Label("Сбросить", systemImage: "arrow.uturn.backward")
-                                        .font(.subheadline)
-                                        .foregroundStyle(.white.opacity(0.58))
+                                        .font(.caption)
+                                        .foregroundStyle(.white.opacity(0.48))
                                 }
                                 .disabled(library.artworkURL(for: track) == nil)
                             }
@@ -1012,24 +1250,38 @@ private struct NowPlayingView: View {
                             }
                         }
 
-                        VStack(spacing: 7) {
-                            Text(player.currentTrack?.title ?? "Выбери трек")
-                                .font(.title2.weight(.bold))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.75)
-                                .foregroundStyle(.white)
-                            Text(player.currentTrack?.artist ?? "Твоя музыка будет здесь")
-                                .font(.subheadline)
-                                .lineLimit(1)
-                                .foregroundStyle(.white.opacity(0.62))
-                            if let album = player.currentTrack?.album,
-                               !album.isEmpty, album != "Unknown Album" {
-                                Text(album.uppercased())
-                                    .font(.caption2.weight(.medium))
-                                    .tracking(1.3)
+                        HStack(alignment: .center, spacing: 14) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(player.currentTrack?.title ?? "Выбери трек")
+                                    .font(.title2.weight(.bold))
+                                    .tracking(-0.55)
                                     .lineLimit(1)
-                                    .foregroundStyle(.white.opacity(0.38))
-                                    .padding(.top, 2)
+                                    .minimumScaleFactor(0.75)
+                                    .foregroundStyle(.white)
+                                Text(player.currentTrack?.artist ?? "Твоя музыка будет здесь")
+                                    .font(.subheadline)
+                                    .lineLimit(1)
+                                    .foregroundStyle(.white.opacity(0.58))
+                                if let album = player.currentTrack?.album,
+                                   !album.isEmpty, album != "Unknown Album" {
+                                    Text(album)
+                                        .font(.caption)
+                                        .lineLimit(1)
+                                        .foregroundStyle(.white.opacity(0.38))
+                                }
+                            }
+                            Spacer(minLength: 0)
+                            if let track = player.currentTrack {
+                                Button {
+                                    library.toggleFavorite(track)
+                                } label: {
+                                    Image(systemName: track.isFavorite ? "heart.fill" : "heart")
+                                        .font(.system(size: 21, weight: .medium))
+                                        .foregroundStyle(track.isFavorite ? accentColor : .white.opacity(0.68))
+                                        .frame(width: 44, height: 44)
+                                        .background(.white.opacity(0.07), in: Circle())
+                                }
+                                .buttonStyle(.plain)
                             }
                         }
                         .padding(.horizontal, 28)
@@ -1052,7 +1304,7 @@ private struct NowPlayingView: View {
                                     }
                                 }
                             )
-                            .tint(.white)
+                            .tint(accentColor)
                             .disabled(player.currentTrack == nil)
 
                             HStack {
@@ -1061,7 +1313,7 @@ private struct NowPlayingView: View {
                                 Text("-" + timeString(max(0, progress.duration - (isScrubbing ? scrubTime : progress.currentTime))))
                             }
                             .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.white.opacity(0.48))
+                            .foregroundStyle(.white.opacity(0.46))
                         }
                         .padding(.horizontal, 28)
 
@@ -1069,7 +1321,7 @@ private struct NowPlayingView: View {
                             Button { player.previous() } label: {
                                 Image(systemName: "backward.end.fill")
                                     .font(.system(size: 23, weight: .medium))
-                                    .foregroundStyle(.white.opacity(0.88))
+                                    .foregroundStyle(.white.opacity(0.86))
                                     .frame(width: 42, height: 54)
                             }
                             .disabled(player.currentTrack == nil)
@@ -1079,46 +1331,44 @@ private struct NowPlayingView: View {
                                     .font(.system(size: 27, weight: .bold))
                                     .foregroundStyle(.black)
                                     .offset(x: player.isPlaying ? 0 : 2)
-                                    .frame(width: 74, height: 74)
-                                    .background(.white, in: Circle())
-                                    .shadow(color: .white.opacity(0.16), radius: 18)
+                                    .frame(width: 76, height: 76)
+                                    .background(.white.opacity(0.96), in: Circle())
+                                    .shadow(color: accentColor.opacity(0.34), radius: 24, y: 7)
                             }
                             .disabled(player.currentTrack == nil)
 
                             Button { player.next() } label: {
                                 Image(systemName: "forward.end.fill")
                                     .font(.system(size: 23, weight: .medium))
-                                    .foregroundStyle(.white.opacity(0.88))
+                                    .foregroundStyle(.white.opacity(0.86))
                                     .frame(width: 42, height: 54)
                             }
                             .disabled(player.currentTrack == nil)
                         }
                         .buttonStyle(.plain)
-                        .padding(.top, 2)
+                        .padding(.top, 1)
 
-                        HStack(spacing: 24) {
+                        HStack(spacing: 25) {
                             Button { player.toggleShuffle() } label: {
-                                Label("Перемешать", systemImage: "shuffle")
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(player.isShuffled ? .white : .white.opacity(0.48))
+                                Image(systemName: "shuffle")
+                                    .font(.system(size: 18, weight: .semibold))
+                                    .foregroundStyle(player.isShuffled ? accentColor : .white.opacity(0.45))
                             }
                             Button { player.cycleRepeatMode() } label: {
-                                Label(player.repeatMode.title,
-                                      systemImage: player.repeatMode == .one ? "repeat.1" : "repeat")
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(player.repeatMode == .off ? .white.opacity(0.48) : .white)
+                                Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat")
+                                    .font(.system(size: 18, weight: .semibold))
+                                    .foregroundStyle(player.repeatMode == .off ? .white.opacity(0.45) : accentColor)
                             }
                             Button { showingQueue = true } label: {
-                                Label("Очередь · \(player.queueTracks.count)", systemImage: "list.bullet")
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(.white.opacity(0.82))
+                                Image(systemName: "text.line.first.and.arrowtriangle.forward")
+                                    .font(.system(size: 18, weight: .semibold))
+                                    .foregroundStyle(.white.opacity(0.62))
                             }
                             .disabled(player.queueTracks.isEmpty)
                         }
                         .buttonStyle(.plain)
-                        .padding(.top, 2)
-
-
+                        .padding(.top, 1)
+                        .padding(.bottom, 34)
                     }
                     .frame(maxWidth: 520)
                     .frame(maxWidth: .infinity)
@@ -1126,10 +1376,99 @@ private struct NowPlayingView: View {
             }
             .toolbar(.hidden, for: .navigationBar)
         }
+        .tint(accentColor)
+        .onChange(of: currentArtworkURL) { _ in
+            // ArtworkBackdrop updates the sampled accent as the image changes.
+        }
         .sheet(isPresented: $showingQueue) {
             PlaybackQueueView(player: player)
         }
         .presentationDragIndicator(.visible)
+    }
+}
+
+private struct ArtworkBackdrop: View {
+    let url: URL?
+    @Binding var accent: Color
+    @State private var artwork: UIImage?
+
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack {
+                Color(red: 0.018, green: 0.02, blue: 0.03)
+                if let artwork {
+                    Image(uiImage: artwork)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                        .clipped()
+                        .blur(radius: 72)
+                        .overlay(Color.black.opacity(0.56))
+                }
+                Circle()
+                    .fill(accent.opacity(0.28))
+                    .frame(width: 310, height: 310)
+                    .blur(radius: 100)
+                    .offset(x: 100, y: -170)
+                LinearGradient(
+                    stops: [
+                        .init(color: .black.opacity(0.18), location: 0),
+                        .init(color: .black.opacity(0.56), location: 0.48),
+                        .init(color: .black.opacity(0.94), location: 1)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+            .ignoresSafeArea()
+            .animation(.easeInOut(duration: 0.8), value: accent)
+        }
+        .ignoresSafeArea()
+        .task(id: url) {
+            guard let url else {
+                artwork = nil
+                accent = Color(red: 0.40, green: 0.72, blue: 0.92)
+                return
+            }
+            let image = await Task.detached(priority: .utility) {
+                ArtworkImageCache.image(at: url, maxPixelSize: 480)
+            }.value
+            guard !Task.isCancelled else { return }
+            artwork = image
+            accent = ArtworkPalette.averageColor(from: image)
+        }
+    }
+}
+
+private enum ArtworkPalette {
+    private static let context = CIContext(options: [.cacheIntermediates: false])
+
+    static func averageColor(from image: UIImage?) -> Color {
+        guard let image,
+              let input = CIImage(image: image),
+              let filter = CIFilter(name: "CIAreaAverage") else {
+            return Color(red: 0.40, green: 0.72, blue: 0.92)
+        }
+        filter.setValue(input, forKey: kCIInputImageKey)
+        filter.setValue(CIVector(cgRect: input.extent), forKey: kCIInputExtentKey)
+        guard let output = filter.outputImage else {
+            return Color(red: 0.40, green: 0.72, blue: 0.92)
+        }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        context.render(
+            output,
+            toBitmap: &pixel,
+            rowBytes: 4,
+            bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
+            format: .RGBA8,
+            colorSpace: CGColorSpaceCreateDeviceRGB()
+        )
+        let red = Double(pixel[0]) / 255
+        let green = Double(pixel[1]) / 255
+        let blue = Double(pixel[2]) / 255
+        return Color(red: min(1, red * 1.18 + 0.02),
+                     green: min(1, green * 1.18 + 0.02),
+                     blue: min(1, blue * 1.18 + 0.02))
     }
 }
 
