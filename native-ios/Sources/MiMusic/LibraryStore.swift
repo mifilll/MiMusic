@@ -41,6 +41,8 @@ final class LibraryStore: ObservableObject {
     private var albumTrackLookup: [String: [Track]] = [:]
     private var pendingListeningSeconds: TimeInterval = 0
     private var pendingListeningByArtist: [String: TimeInterval] = [:]
+    private var filteringTask: Task<Void, Never>?
+    private var filteringRequestID = UUID()
 
     init() {
         let support = (try? FileManager.default.url(
@@ -145,15 +147,41 @@ final class LibraryStore: ObservableObject {
 
     private func updateFilteredTracks() {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trackSnapshot = tracks
+
+        filteringTask?.cancel()
+        filteringRequestID = UUID()
+        let requestID = filteringRequestID
+
         guard !query.isEmpty else {
-            filteredTracks = tracks
+            filteredTracks = trackSnapshot
             return
         }
-        filteredTracks = tracks.filter {
-            $0.title.localizedCaseInsensitiveContains(query) ||
-            $0.artist.localizedCaseInsensitiveContains(query) ||
-            $0.album.localizedCaseInsensitiveContains(query)
+
+        // Searching a large local library must not compete with scrolling and
+        // animation work on the main thread. Cancel obsolete searches as the
+        // query changes, and reject results that no longer match the request.
+        filteringTask = Task.detached(priority: .userInitiated) { [weak self] in
+            var matches: [Track] = []
+            matches.reserveCapacity(trackSnapshot.count / 4)
+
+            for (index, track) in trackSnapshot.enumerated() {
+                if index.isMultiple(of: 64), Task.isCancelled { return }
+                if track.title.localizedCaseInsensitiveContains(query) ||
+                    track.artist.localizedCaseInsensitiveContains(query) ||
+                    track.album.localizedCaseInsensitiveContains(query) {
+                    matches.append(track)
+                }
+            }
+
+            guard !Task.isCancelled else { return }
+            await self?.applyFilteredTracks(matches, requestID: requestID)
         }
+    }
+
+    private func applyFilteredTracks(_ results: [Track], requestID: UUID) {
+        guard filteringRequestID == requestID else { return }
+        filteredTracks = results
     }
 
     private func lookupKey(for value: String) -> String {
