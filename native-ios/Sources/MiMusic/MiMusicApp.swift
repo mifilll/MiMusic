@@ -349,7 +349,7 @@ private struct LibraryView: View {
                     Text("Исполнители")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.white)
-                    Text("\\(library.artists.count) исполнителей в медиатеке")
+                    Text("\(library.artists.count) исполнителей в медиатеке")
                         .font(.caption)
                         .foregroundStyle(.white.opacity(0.45))
                 }
@@ -452,7 +452,7 @@ private struct LibraryView: View {
                         .foregroundStyle(.white.opacity(0.42))
                 }
                 Spacer()
-                Text("\\(library.filteredTracks.count)")
+                Text("\(library.filteredTracks.count)")
                     .font(.caption.monospacedDigit().weight(.medium))
                     .foregroundStyle(.white.opacity(0.48))
             }
