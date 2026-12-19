@@ -124,81 +124,76 @@ private struct LibraryView: View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 28) {
-                    HStack(alignment: .top) {
+                    VStack(spacing: 12) {
+                        TelegramBanner()
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .padding(.top, 4)
+
                         VStack(alignment: .leading, spacing: 5) {
                             Text("ТВОЯ МУЗЫКА")
-                            .font(.caption2.weight(.bold))
-                            .tracking(2.4)
-                            .foregroundStyle(.white.opacity(0.42))
-                        Text("Слушай своё.")
-                            .font(.system(size: 34, weight: .bold, design: .rounded))
-                            .tracking(-1.1)
-                            .foregroundStyle(.white)
-                        Text("Вся коллекция — в одном месте")
-                            .font(.subheadline)
-                            .foregroundStyle(.white.opacity(0.48))
-                        }
-                        Spacer(minLength: 8)
-                        TelegramBanner()
-                    }
-                    .padding(.top, 8)
-
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 7) {
-                            Circle()
-                                .fill(player.isPlaying ? Color(red: 0.40, green: 0.88, blue: 0.78) : waveAccent)
-                                .frame(width: 6, height: 6)
-                            Text(player.isPlaying ? "СЕЙЧАС ИГРАЕТ" : "ТВОЯ ВОЛНА")
                                 .font(.caption2.weight(.bold))
-                                .tracking(1.7)
+                                .tracking(2.4)
+                                .foregroundStyle(.white.opacity(0.42))
+                            Text("Слушай своё.")
+                                .font(.system(size: 34, weight: .bold, design: .rounded))
+                                .tracking(-1.1)
+                                .foregroundStyle(.white)
+                            Text("Вся коллекция — в одном месте")
+                                .font(.subheadline)
                                 .foregroundStyle(.white.opacity(0.48))
                         }
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                                .fill(
-                                    RadialGradient(
-                                        colors: [waveAccent.opacity(0.16), waveAccent.opacity(0.045), .clear],
-                                        center: .center,
-                                        startRadius: 8,
-                                        endRadius: 190
-                                    )
-                                )
-                            MusicWaveView(isPlaying: player.isPlaying, accent: waveAccent)
-                                .frame(height: 116)
-                                .padding(.horizontal, -18)
-                        }
-                        .frame(height: 116)
-                        HStack(alignment: .center, spacing: 12) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(player.currentTrack?.title ?? "Твоя музыка — твои правила")
-                                    .font(.headline.weight(.semibold))
-                                    .lineLimit(1)
-                                    .foregroundStyle(.white)
-                                Text(player.currentTrack?.artist ?? "\(library.tracks.count) треков в коллекции")
-                                    .font(.subheadline)
-                                    .lineLimit(1)
-                                    .foregroundStyle(.white.opacity(0.48))
-                            }
-                            Spacer(minLength: 8)
-                            Button {
-                                if player.currentTrack != nil {
-                                    player.togglePlayback()
-                                } else if !library.tracks.isEmpty {
-                                    play(library.tracks, at: 0)
-                                }
-                            } label: {
-                                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                                    .font(.system(size: 14, weight: .bold))
-                                    .foregroundStyle(.black)
-                                    .frame(width: 44, height: 44)
-                                    .background(waveAccent, in: Circle())
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(library.tracks.isEmpty && player.currentTrack == nil)
-                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .padding(.vertical, 10)
-                    .padding(.bottom, 4)
+                    .padding(.top, 4)
+
+                    HStack(spacing: 14) {
+                        ArtworkThumbnail(
+                            url: player.currentTrack.flatMap { library.artworkURL(for: $0) },
+                            fallback: "music.note",
+                            prominentFallback: true
+                        )
+                        .frame(width: 64, height: 64)
+                        .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(player.currentTrack == nil ? "Медиатека" : "СЕЙЧАС ИГРАЕТ")
+                                .font(.caption2.weight(.bold))
+                                .tracking(1.2)
+                                .foregroundStyle(.white.opacity(0.42))
+                            Text(player.currentTrack?.title ?? "Твоя музыка")
+                                .font(.headline.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                            Text(player.currentTrack?.artist ?? "\(library.tracks.count) треков")
+                                .font(.subheadline)
+                                .foregroundStyle(.white.opacity(0.48))
+                                .lineLimit(1)
+                        }
+
+                        Spacer(minLength: 4)
+
+                        Button {
+                            if player.currentTrack != nil {
+                                player.togglePlayback()
+                            } else if !library.tracks.isEmpty {
+                                play(library.tracks, at: 0)
+                            }
+                        } label: {
+                            Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(.black)
+                                .frame(width: 44, height: 44)
+                                .background(.white, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(library.tracks.isEmpty && player.currentTrack == nil)
+                    }
+                    .padding(14)
+                    .background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .strokeBorder(.white.opacity(0.07), lineWidth: 1)
+                    }
 
                     if !library.recentTracks.isEmpty {
                         VStack(alignment: .leading, spacing: 14) {
