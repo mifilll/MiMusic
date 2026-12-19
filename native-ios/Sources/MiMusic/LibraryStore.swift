@@ -557,51 +557,68 @@ final class LibraryStore: ObservableObject {
     }
 
     func importBackup(from url: URL) {
-        let access = url.startAccessingSecurityScopedResource()
-        defer { if access { url.stopAccessingSecurityScopedResource() } }
-        guard let archiveData = try? Data(contentsOf: url),
-              let entries = ZIPStoreArchive.read(archiveData),
-              let libraryData = entries["metadata/library.json"],
-              let restoredTracks = try? JSONDecoder().decode([Track].self, from: libraryData),
-              let playlistData = entries["metadata/playlists.json"],
-              let restoredPlaylists = try? JSONDecoder().decode([MusicPlaylist].self, from: playlistData) else {
-            lastLibraryImportSummary = "Не удалось открыть ZIP-копию MiMusic. Архив повреждён или имеет неподдерживаемый формат."
-            return
-        }
+        Task { @MainActor in
+            let hasAccess = url.startAccessingSecurityScopedResource()
+            defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }
 
-        var restoredFiles = 0
-        let destinations: [String: URL] = [
-            "Audio": audioDirectory, "Artwork": artworkDirectory,
-            "PlaylistArtwork": playlistArtworkDirectory, "ArtistArtwork": artistArtworkDirectory
-        ]
-        for (path, data) in entries where !path.hasPrefix("metadata/") {
-            let parts = path.split(separator: "/", omittingEmptySubsequences: true)
-            guard parts.count == 2, let folder = destinations[String(parts[0])] else { continue }
-            let name = String(parts[1])
-            guard name != ".", name != "..", !name.contains("\\"),
-                  !name.contains("/") else { continue }
-            let destination = folder.appendingPathComponent(name)
-            do { try data.write(to: destination, options: .atomic); restoredFiles += 1 }
-            catch { print("Backup file restore failed for \(name): \(error)") }
-        }
+            let audioFolder = audioDirectory
+            let destinations: [String: URL] = [
+                "Audio": audioDirectory, "Artwork": artworkDirectory,
+                "PlaylistArtwork": playlistArtworkDirectory, "ArtistArtwork": artistArtworkDirectory
+            ]
 
-        tracks = restoredTracks.filter { FileManager.default.fileExists(atPath: fileURL(for: $0).path) }
-        playlists = restoredPlaylists
-        if let data = entries["metadata/recent.json"],
-           let ids = try? JSONDecoder().decode([UUID].self, from: data) {
-            let availableTrackIDs = Set(tracks.map(\.id))
-            recentTrackIDs = ids.filter { availableTrackIDs.contains($0) }
-        } else { recentTrackIDs = [] }
-        if let data = entries["metadata/artists.json"],
-           let profiles = try? JSONDecoder().decode([String: ArtistProfile].self, from: data) {
-            artistProfiles = profiles
-        } else { artistProfiles = [:] }
-        save()
-        savePlaylists()
-        saveRecentTracks()
-        saveArtistProfiles()
-        refreshRecentTracks()
-        lastLibraryImportSummary = "Восстановлено треков: \(tracks.count), плейлистов: \(playlists.count). Файлов и обложек извлечено: \(restoredFiles)."
+            let restored = await Task.detached(priority: .utility) {
+                guard let archiveData = try? Data(contentsOf: url),
+                      let entries = ZIPStoreArchive.read(archiveData),
+                      let libraryData = entries["metadata/library.json"],
+                      let decodedTracks = try? JSONDecoder().decode([Track].self, from: libraryData),
+                      let playlistData = entries["metadata/playlists.json"],
+                      let decodedPlaylists = try? JSONDecoder().decode([MusicPlaylist].self, from: playlistData) else {
+                    return nil as (tracks: [Track], playlists: [MusicPlaylist], recentIDs: [UUID], profiles: [String: ArtistProfile], restoredFiles: Int)?
+                }
+
+                var restoredFiles = 0
+                for (path, data) in entries where !path.hasPrefix("metadata/") {
+                    let parts = path.split(separator: "/", omittingEmptySubsequences: true)
+                    guard parts.count == 2, let folder = destinations[String(parts[0])] else { continue }
+                    let name = String(parts[1])
+                    guard name != ".", name != "..", !name.contains("\\\\"),
+                          !name.contains("/") else { continue }
+                    let destination = folder.appendingPathComponent(name)
+                    do { try data.write(to: destination, options: .atomic); restoredFiles += 1 }
+                    catch { print("Backup file restore failed for \\(name): \\(error)") }
+                }
+
+                let validTracks = decodedTracks.filter {
+                    FileManager.default.fileExists(atPath: audioFolder.appendingPathComponent($0.fileName).path)
+                }
+                let availableIDs = Set(validTracks.map(\\.id))
+                let recentIDs = (entries["metadata/recent.json"].flatMap {
+                    try? JSONDecoder().decode([UUID].self, from: $0)
+                } ?? []).filter { availableIDs.contains($0) }
+                let profiles = entries["metadata/artists.json"].flatMap {
+                    try? JSONDecoder().decode([String: ArtistProfile].self, from: $0)
+                } ?? [:]
+
+                return (validTracks, decodedPlaylists, recentIDs, profiles, restoredFiles)
+            }.value
+
+            guard let restored else {
+                lastLibraryImportSummary = "Не удалось открыть ZIP-копию MiMusic. Архив повреждён или имеет неподдерживаемый формат."
+                return
+            }
+
+            tracks = restored.tracks
+            playlists = restored.playlists
+            recentTrackIDs = restored.recentIDs
+            artistProfiles = restored.profiles
+            save()
+            savePlaylists()
+            saveRecentTracks()
+            saveArtistProfiles()
+            refreshRecentTracks()
+            lastLibraryImportSummary = "Восстановлено треков: \\(tracks.count), плейлистов: \\(playlists.count). Файлов и обложек извлечено: \\(restored.restoredFiles)."
+        }
     }
 
     private func load() {
