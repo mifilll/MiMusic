@@ -89,6 +89,7 @@ struct MiMusicApp: App {
         }
     }
 }
+}
 
 private struct LibraryView: View {
     @ObservedObject var library: LibraryStore
