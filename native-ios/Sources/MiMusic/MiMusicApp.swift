@@ -321,10 +321,12 @@ private struct LibraryView: View {
                             .tracking(1.5)
                             .foregroundStyle(.white.opacity(0.58))
                         Text(library.tracks.isEmpty ? "Начни с любимого." : "Всё, что ты сохранил.")
-                            .font(.system(size: 27, weight: .bold, design: .rounded))
-                            .tracking(-0.8)
+                            .font(.system(size: 24, weight: .bold, design: .rounded))
+                            .tracking(-0.65)
                             .foregroundStyle(.white)
                             .multilineTextAlignment(.leading)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                         Text(library.tracks.isEmpty ? "Добавь музыку с iPhone — она останется с тобой." : "\(library.tracks.count) треков · своя музыка без ограничений")
                             .font(.subheadline)
                             .foregroundStyle(.white.opacity(0.62))
@@ -1313,6 +1315,7 @@ private struct MiniPlayer: View {
     @GestureState private var horizontalDrag: CGFloat = 0
     @State private var dismissalOffset: CGFloat = 0
     @State private var isDismissing = false
+    @State private var didDrag = false
     var togglePlayback: () -> Void
     var next: () -> Void
     var open: () -> Void
@@ -1326,7 +1329,11 @@ private struct MiniPlayer: View {
     var body: some View {
         VStack(spacing: 7) {
             HStack(spacing: 11) {
-                Button(action: open) {
+                Button {
+                    // A drag must never be interpreted as a tap after the gesture ends.
+                    guard !didDrag, !isDismissing else { return }
+                    open()
+                } label: {
                     HStack(spacing: 11) {
                         MiniArtwork(url: artworkURL)
                         VStack(alignment: .leading, spacing: 3) {
@@ -1396,19 +1403,41 @@ private struct MiniPlayer: View {
                           abs(value.translation.width) > abs(value.translation.height) else { return }
                     state = value.translation.width
                 }
+                .onChanged { value in
+                    guard !isDismissing else { return }
+                    let horizontal = value.translation.width
+                    let vertical = value.translation.height
+                    if (abs(horizontal) > 12 && abs(horizontal) > abs(vertical))
+                        || (vertical < -12 && abs(vertical) > abs(horizontal)) {
+                        // Set this during the drag, before SwiftUI can deliver the
+                        // child Button's release/tap action.
+                        didDrag = true
+                    }
+                }
                 .onEnded { value in
                     let horizontal = value.translation.width
-                    guard abs(horizontal) > 90,
-                          abs(horizontal) > abs(value.translation.height) * 1.15,
-                          !isDismissing else { return }
+                    let vertical = value.translation.height
+                    let isHorizontalSwipe = abs(horizontal) > 90
+                        && abs(horizontal) > abs(vertical) * 1.15
 
-                    let direction: CGFloat = horizontal < 0 ? -1 : 1
-                    withAnimation(.interactiveSpring(response: 0.28, dampingFraction: 0.86)) {
-                        isDismissing = true
-                        dismissalOffset = direction * 520
+                    if isHorizontalSwipe, !isDismissing {
+                        let direction: CGFloat = horizontal < 0 ? -1 : 1
+                        withAnimation(.interactiveSpring(response: 0.28, dampingFraction: 0.86)) {
+                            isDismissing = true
+                            dismissalOffset = direction * 520
+                        }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) {
+                            close()
+                        }
+                    } else if vertical < -65 && abs(vertical) > abs(horizontal) * 1.15,
+                              !isDismissing {
+                        // Upward swipe is an intentional request to open the player.
+                        open()
                     }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) {
-                        close()
+
+                    // Keep the tap guard alive through the release event.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                        didDrag = false
                     }
                 }
         )
