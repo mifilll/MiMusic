@@ -10,7 +10,8 @@ enum TrackModelTests {
         try testPlaybackQueueShufflePreservesCurrentAndContents()
         try testPlaybackQueueRepeatModes()
         try testPlaybackQueueEmptyAndMissingTrackAdvance()
-        print("MiMusic model tests passed: 7 test groups")
+        try testPlaybackQueueReorderingPreservesCurrentTrack()
+        print("MiMusic model tests passed: 8 test groups")
     }
 
     private static func testTrackCodableRoundTrip() throws {
@@ -105,6 +106,24 @@ enum TrackModelTests {
         queue.repeatMode = .one
         precondition(queue.advance(forceNext: true) == tracks[1],
                      "Missing track must be skippable even in repeat-one mode")
+    }
+
+    private static func testPlaybackQueueReorderingPreservesCurrentTrack() throws {
+        let tracks = makeTracks(4)
+        var queue = PlaybackQueue()
+        queue.replace(with: tracks, startingAt: 2)
+        queue.movePlaybackTrack(from: 0, to: 4)
+        precondition(queue.orderedTracks == [tracks[1], tracks[2], tracks[3], tracks[0]],
+                     "Moving the first item to the end must update playback order")
+        precondition(queue.currentTrack == tracks[2],
+                     "Reordering must not change the currently selected track")
+        precondition(queue.currentPlaybackPosition == 1,
+                     "Current playback position must follow the selected track")
+        queue.movePlaybackTrack(from: 1, to: 0)
+        precondition(queue.orderedTracks.first == tracks[2],
+                     "Moving an item to the beginning must be supported")
+        precondition(queue.currentTrack == tracks[2],
+                     "Current track must remain selected after another move")
     }
 
     private static func makeTracks(_ count: Int) -> [Track] {
