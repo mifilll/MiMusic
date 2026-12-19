@@ -9,6 +9,8 @@ final class PlayerEngine: ObservableObject {
     @Published private(set) var isPlaying = false
     @Published private(set) var currentTime: TimeInterval = 0
     @Published private(set) var duration: TimeInterval = 0
+    @Published private(set) var isShuffled = false
+    @Published private(set) var repeatMode: RepeatMode = .off
     @Published var playbackRate: Float = 1.0 {
         didSet {
             if isPlaying { player.rate = playbackRate }
@@ -17,8 +19,7 @@ final class PlayerEngine: ObservableObject {
     }
 
     private let player = AVPlayer()
-    private var queue: [Track] = []
-    private var currentIndex = 0
+    private var playbackQueue = PlaybackQueue()
     private var timeObserver: Any?
     private var fileURLProvider: ((Track) -> URL?)?
     var onTrackStarted: ((Track) -> Void)?
@@ -53,8 +54,9 @@ final class PlayerEngine: ObservableObject {
 
     func play(_ tracks: [Track], startingAt index: Int = 0, fileURL: @escaping (Track) -> URL?) {
         guard !tracks.isEmpty, tracks.indices.contains(index) else { return }
-        queue = tracks
-        currentIndex = index
+        playbackQueue.replace(with: tracks, startingAt: index)
+        isShuffled = playbackQueue.isShuffled
+        repeatMode = playbackQueue.repeatMode
         fileURLProvider = fileURL
         playCurrent()
     }
@@ -94,8 +96,10 @@ final class PlayerEngine: ObservableObject {
     }
 
     func next() {
-        guard currentIndex + 1 < queue.count else { pause(); return }
-        currentIndex += 1
+        guard playbackQueue.advance() != nil else {
+            pause()
+            return
+        }
         playCurrent()
     }
 
@@ -104,14 +108,28 @@ final class PlayerEngine: ObservableObject {
             seek(to: 0)
             return
         }
-        guard currentIndex > 0 else { seek(to: 0); return }
-        currentIndex -= 1
-        playCurrent()
+        let previousTrack = playbackQueue.moveToPrevious()
+        guard previousTrack != nil else { seek(to: 0); return }
+        if previousTrack?.id == currentTrack?.id {
+            seek(to: 0)
+        } else {
+            playCurrent()
+        }
+    }
+
+    func toggleShuffle() {
+        playbackQueue.toggleShuffle()
+        isShuffled = playbackQueue.isShuffled
+    }
+
+    func cycleRepeatMode() {
+        playbackQueue.repeatMode.cycle()
+        repeatMode = playbackQueue.repeatMode
     }
 
     private func playCurrent(remainingAttempts: Int? = nil) {
-        let attempts = remainingAttempts ?? queue.count
-        guard attempts > 0, queue.indices.contains(currentIndex) else {
+        let attempts = remainingAttempts ?? playbackQueue.count
+        guard attempts > 0, let track = playbackQueue.currentTrack else {
             player.pause()
             player.replaceCurrentItem(with: nil)
             currentTrack = nil
@@ -122,9 +140,8 @@ final class PlayerEngine: ObservableObject {
             updatePlaybackState()
             return
         }
-        let track = queue[currentIndex]
         guard let url = fileURLProvider?(track), FileManager.default.fileExists(atPath: url.path) else {
-            currentIndex += 1
+            _ = playbackQueue.advance(forceNext: true)
             playCurrent(remainingAttempts: attempts - 1)
             return
         }
@@ -139,12 +156,11 @@ final class PlayerEngine: ObservableObject {
     }
 
     @objc private func itemEnded() {
-        guard currentIndex + 1 < queue.count else {
+        guard playbackQueue.advance() != nil else {
             isPlaying = false
             updatePlaybackState()
             return
         }
-        currentIndex += 1
         playCurrent()
     }
 
