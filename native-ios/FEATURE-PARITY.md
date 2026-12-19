@@ -44,13 +44,13 @@ Inventory checked against the current `main:index.html` source (2026-12-19):
 
 ### Missing or incomplete compared with the web app
 
-- Artwork extraction, persistence, display, and manual cover selection.
+- Manual cover selection and artwork display in the full-screen player; embedded artwork extraction/persistence is implemented, with device-file verification still pending.
 - Library browsing by artists and albums; multi-artist parsing.
 - Artist pages, custom avatars, play-all, and listening statistics.
 - Track metadata editor.
 - Playlist cover and author editing.
-- Queue UI and queue reordering.
-- Shuffle and repeat modes.
+- Adding arbitrary tracks to the active queue and clearing the queue.
+- Persisting shuffle/repeat preferences across app launches.
 - Recent additions / home discovery sections and vibe entry point.
 - Playback tempo / pitch controls and persistence of playback settings.
 - Theme system and theme persistence.
@@ -60,8 +60,8 @@ Inventory checked against the current `main:index.html` source (2026-12-19):
 
 ## Delivery sequence
 
-1. **Playback correctness:** add queue state, shuffle/repeat, end-of-track behavior, and tests. Verify with bundled test audio in Simulator.
-2. **Library parity:** artwork pipeline, artist/album grouping, multi-artist parsing, metadata editor, artist pages/statistics.
+1. **Playback correctness:** queue state, queue UI/reordering, shuffle/repeat, end-of-track behavior, and model tests are implemented. Verify with bundled test audio in Simulator.
+2. **Library parity:** embedded artwork extraction/persistence/display has been started; next are manual artwork selection, artist/album grouping, multi-artist parsing, metadata editor, and artist pages/statistics.
 3. **Playlist parity:** cover/author editing, queue insertion, robust reorder and deletion.
 4. **Data portability:** ZIP backup/restore including audio and artwork; validate partial failures and duplicate handling.
 5. **Player settings:** reliable speed presets, explicit pitch mode if supported, saved preferences. Keep DJ mixing excluded.
