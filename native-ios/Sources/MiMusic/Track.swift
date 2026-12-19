@@ -31,11 +31,16 @@ struct MusicPlaylist: Identifiable, Codable, Hashable {
     var name: String
     var trackIDs: [UUID]
     var dateCreated: Date
+    var author: String?
+    var artworkFileName: String?
 
-    init(id: UUID = UUID(), name: String, trackIDs: [UUID] = [], dateCreated: Date = .now) {
+    init(id: UUID = UUID(), name: String, trackIDs: [UUID] = [], dateCreated: Date = .now,
+         author: String? = nil, artworkFileName: String? = nil) {
         self.id = id
         self.name = name
         self.trackIDs = trackIDs
         self.dateCreated = dateCreated
+        self.author = author
+        self.artworkFileName = artworkFileName
     }
 }
