@@ -453,7 +453,7 @@ private struct FavoritesView: View {
                     PlaceholderView(title: "Пока пусто", subtitle: "Отмечай треки сердечком, чтобы собрать избранное.", icon: "heart")
                 } else {
                     List(library.favoriteTracks) { track in
-                        TrackRow(track: track, artworkURL: library.artworkURL(for: track), isCurrent: player.currentTrack?.id == track.id,
+                        TrackRow(track: track, isCurrent: player.currentTrack?.id == track.id, artworkURL: library.artworkURL(for: track),
                                  play: { player.play(library.favoriteTracks, startingAt: library.favoriteTracks.firstIndex(of: track) ?? 0, fileURL: library.fileURL) },
                                  favorite: { library.toggleFavorite(track) })
                     }.listStyle(.insetGrouped)
