@@ -55,4 +55,62 @@ enum TrackModelTests {
         let playlist = MusicPlaylist(name: "Empty")
         precondition(playlist.trackIDs.isEmpty, "New playlists must start empty")
     }
+
+    private static func testPlaybackQueueOrderAndNavigation() throws {
+        let tracks = makeTracks(3)
+        var queue = PlaybackQueue()
+        queue.replace(with: tracks, startingAt: 1)
+        precondition(queue.currentTrack == tracks[1], "Queue must start at requested index")
+        precondition(queue.advance() == tracks[2], "Next must advance in original order")
+        precondition(queue.advance() == nil, "Repeat-off queue must stop at the end")
+    }
+
+    private static func testPlaybackQueueShufflePreservesCurrentAndContents() throws {
+        let tracks = makeTracks(5)
+        var queue = PlaybackQueue()
+        queue.replace(with: tracks, startingAt: 2)
+        queue.setShuffle(true)
+        precondition(queue.currentTrack == tracks[2], "Shuffle must keep the current track")
+        var playedIDs: [UUID] = [queue.currentTrack!.id]
+        for _ in 0..<4 {
+            guard let next = queue.advance() else { preconditionFailure("Shuffle ended too early") }
+            playedIDs.append(next.id)
+        }
+        precondition(Set(playedIDs) == Set(tracks.map(\.id)), "Shuffle must play every track exactly once")
+        precondition(playedIDs.count == Set(playedIDs).count, "Shuffle must not duplicate tracks")
+        queue.setShuffle(false)
+        precondition(!queue.isShuffled, "Shuffle must be switchable off")
+    }
+
+    private static func testPlaybackQueueRepeatModes() throws {
+        let tracks = makeTracks(2)
+        var queue = PlaybackQueue()
+        queue.replace(with: tracks, startingAt: 0)
+        queue.repeatMode = .one
+        precondition(queue.advance() == tracks[0], "Repeat-one must replay the current track")
+        queue.repeatMode = .all
+        precondition(queue.advance() == tracks[1], "Repeat-all must continue to the next track")
+        precondition(queue.advance() == tracks[0], "Repeat-all must wrap to the first track")
+        queue.repeatMode = .off
+        precondition(queue.advance() == tracks[1], "Repeat-off must continue in order")
+        precondition(queue.advance() == nil, "Repeat-off must stop at the end")
+    }
+
+    private static func testPlaybackQueueEmptyAndMissingTrackAdvance() throws {
+        var queue = PlaybackQueue()
+        queue.replace(with: [], startingAt: 0)
+        precondition(queue.currentTrack == nil, "Empty queue must have no current track")
+        let tracks = makeTracks(2)
+        queue.replace(with: tracks, startingAt: 0)
+        queue.repeatMode = .one
+        precondition(queue.advance(forceNext: true) == tracks[1],
+                     "Missing track must be skippable even in repeat-one mode")
+    }
+
+    private static func makeTracks(_ count: Int) -> [Track] {
+        (0..<count).map { index in
+            Track(title: "Track \\(index)", fileName: "track-\\(index).m4a")
+        }
+    }
+
 }
