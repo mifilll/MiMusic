@@ -1315,10 +1315,23 @@ private struct SettingsView: View {
 
 private struct ZIPFileDocument: FileDocument {
     static var readableContentTypes: [UTType] { [.zip] }
-    var data: Data
-    init(url: URL?) { data = (try? Data(contentsOf: url ?? URL(fileURLWithPath: "/dev/null"))) ?? Data() }
-    init(configuration: ReadConfiguration) throws { data = configuration.file.regularFileContents ?? Data() }
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
+    private var sourceURL: URL?
+    private var data: Data
+
+    init(url: URL?) {
+        sourceURL = url
+        data = Data()
+    }
+
+    init(configuration: ReadConfiguration) throws {
+        sourceURL = nil
+        data = configuration.file.regularFileContents ?? Data()
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        let contents = try sourceURL.map { try Data(contentsOf: $0) } ?? data
+        return FileWrapper(regularFileWithContents: contents)
+    }
 }
 
 private func timeString(_ seconds: TimeInterval) -> String {
