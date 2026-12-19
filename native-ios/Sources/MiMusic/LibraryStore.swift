@@ -35,6 +35,7 @@ final class LibraryStore: ObservableObject {
     private var artistTrackLookup: [String: [Track]] = [:]
     private var albumTrackLookup: [String: [Track]] = [:]
     private var pendingListeningSeconds: TimeInterval = 0
+    private var pendingListeningByArtist: [String: TimeInterval] = [:]
 
     init() {
         let support = (try? FileManager.default.url(
@@ -249,6 +250,7 @@ final class LibraryStore: ObservableObject {
 
     func recordPlayback(_ track: Track) {
         guard trackLookup[track.id] != nil else { return }
+        flushListeningStats()
         for artist in artistNames(for: track) {
             var profile = artistProfiles[artistProfileKey(artist)] ?? ArtistProfile()
             profile.playCount += 1
@@ -305,15 +307,24 @@ final class LibraryStore: ObservableObject {
         guard !artists.isEmpty else { return }
         for artist in artists {
             let key = artistProfileKey(artist)
+            pendingListeningByArtist[key, default: 0] += seconds
+        }
+        pendingListeningSeconds += seconds
+        if pendingListeningSeconds >= 15 {
+            flushListeningStats()
+        }
+    }
+
+    func flushListeningStats() {
+        guard !pendingListeningByArtist.isEmpty else { return }
+        for (key, seconds) in pendingListeningByArtist {
             var profile = artistProfiles[key] ?? ArtistProfile()
             profile.listenedSeconds += seconds
             artistProfiles[key] = profile
         }
-        pendingListeningSeconds += seconds
-        if pendingListeningSeconds >= 10 {
-            pendingListeningSeconds = 0
-            saveArtistProfiles()
-        }
+        pendingListeningByArtist.removeAll(keepingCapacity: true)
+        pendingListeningSeconds = 0
+        saveArtistProfiles()
     }
 
     private func artistProfileKey(_ artist: String) -> String {
