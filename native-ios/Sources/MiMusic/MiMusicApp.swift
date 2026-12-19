@@ -1,3 +1,4 @@
+import PhotosUI
 import UIKit
 import SwiftUI
 import UniformTypeIdentifiers
@@ -51,7 +52,7 @@ struct MiMusicApp: App {
             }
             .animation(.easeInOut(duration: 0.2), value: player.currentTrack?.id)
             .sheet(isPresented: $showingNowPlaying) {
-                NowPlayingView(player: player)
+                NowPlayingView(player: player, library: library)
             }
             .onAppear { player.onTrackStarted = { library.recordPlayback($0) } }
             .fileImporter(isPresented: $showingImporter,
@@ -674,7 +675,9 @@ private struct MiniArtwork: View {
 
 private struct NowPlayingView: View {
     @ObservedObject var player: PlayerEngine
+    @ObservedObject var library: LibraryStore
     @State private var showingQueue = false
+    @State private var selectedArtwork: PhotosPickerItem?
 
     var body: some View {
         NavigationStack {
@@ -712,11 +715,44 @@ private struct NowPlayingView: View {
                         .padding(.horizontal, 24)
                         .padding(.top, 18)
 
-                        AlbumArtwork(track: player.currentTrack)
-                            .frame(maxWidth: 350)
-                            .aspectRatio(1, contentMode: .fit)
-                            .padding(.horizontal, 24)
-                            .frame(maxWidth: .infinity)
+                        AlbumArtwork(
+                            track: player.currentTrack,
+                            artworkURL: player.currentTrack.flatMap { library.artworkURL(for: $0) }
+                        )
+                        .frame(maxWidth: 350)
+                        .aspectRatio(1, contentMode: .fit)
+                        .padding(.horizontal, 24)
+                        .frame(maxWidth: .infinity)
+
+                        if let track = player.currentTrack {
+                            HStack(spacing: 18) {
+                                PhotosPicker(selection: $selectedArtwork, matching: .images) {
+                                    Label("Изменить обложку", systemImage: "photo")
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(.white.opacity(0.82))
+                                }
+                                Button(role: .destructive) {
+                                    library.updateArtwork(for: track, imageData: nil)
+                                } label: {
+                                    Label("Сбросить", systemImage: "arrow.uturn.backward")
+                                        .font(.subheadline)
+                                        .foregroundStyle(.white.opacity(0.58))
+                                }
+                                .disabled(library.artworkURL(for: track) == nil)
+                            }
+                            .buttonStyle(.plain)
+                            .onChange(of: selectedArtwork) { item in
+                                guard let item else { return }
+                                Task {
+                                    if let data = try? await item.loadTransferable(type: Data.self),
+                                       let image = UIImage(data: data),
+                                       let jpegData = image.jpegData(compressionQuality: 0.92) {
+                                        library.updateArtwork(for: track, imageData: jpegData)
+                                    }
+                                    selectedArtwork = nil
+                                }
+                            }
+                        }
 
                         VStack(spacing: 7) {
                             Text(player.currentTrack?.title ?? "Выбери трек")
@@ -932,9 +968,15 @@ private struct PlaybackQueueView: View {
 
 private struct AlbumArtwork: View {
     let track: Track?
+    var artworkURL: URL? = nil
 
     var body: some View {
         ZStack {
+            if let artworkURL, let image = UIImage(contentsOfFile: artworkURL.path) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else {
             RoundedRectangle(cornerRadius: 32, style: .continuous)
                 .fill(
                     LinearGradient(
@@ -966,6 +1008,7 @@ private struct AlbumArtwork: View {
                     .font(.caption2.weight(.bold))
                     .tracking(3)
                     .foregroundStyle(.white.opacity(0.52))
+            }
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
