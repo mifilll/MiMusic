@@ -106,6 +106,38 @@ private struct LibraryView: View {
                                 }.disabled(library.tracks.isEmpty)
                             }.padding(.vertical, 6).listRowBackground(Color.clear)
                         }
+                        Section("Обзор медиатеки") {
+                            NavigationLink {
+                                ArtistBrowserView(library: library, player: player)
+                            } label: {
+                                Label {
+                                    HStack {
+                                        Text("Исполнители")
+                                        Spacer()
+                                        Text("\(library.artists.count)")
+                                            .foregroundStyle(.secondary)
+                                    }
+                                } icon: {
+                                    Image(systemName: "person.2")
+                                        .frame(width: 30)
+                                }
+                            }
+                            NavigationLink {
+                                AlbumBrowserView(library: library, player: player)
+                            } label: {
+                                Label {
+                                    HStack {
+                                        Text("Альбомы")
+                                        Spacer()
+                                        Text("\(library.albums.count)")
+                                            .foregroundStyle(.secondary)
+                                    }
+                                } icon: {
+                                    Image(systemName: "square.stack")
+                                        .frame(width: 30)
+                                }
+                            }
+                        }
                         Section("Все треки") {
                             ForEach(library.filteredTracks) { track in
                                 TrackRow(track: track,
@@ -161,6 +193,153 @@ private struct LibraryView: View {
 
     private func play(_ tracks: [Track], at index: Int) {
         player.play(tracks, startingAt: index, fileURL: library.fileURL)
+    }
+}
+
+private struct ArtistBrowserView: View {
+    @ObservedObject var library: LibraryStore
+    @ObservedObject var player: PlayerEngine
+
+    var body: some View {
+        List(library.artists, id: \.self) { artist in
+            NavigationLink {
+                ArtistDetailView(artist: artist, library: library, player: player)
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "person.crop.circle")
+                        .font(.title2)
+                        .frame(width: 42, height: 42)
+                        .background(.white.opacity(0.08), in: Circle())
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(artist)
+                        Text("\(library.tracks(byArtist: artist).count) треков")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .navigationTitle("Исполнители")
+    }
+}
+
+private struct ArtistDetailView: View {
+    let artist: String
+    @ObservedObject var library: LibraryStore
+    @ObservedObject var player: PlayerEngine
+
+    private var artistTracks: [Track] { library.tracks(byArtist: artist) }
+
+    var body: some View {
+        List {
+            Section {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(artist).font(.title2.bold())
+                        Text("\(artistTracks.count) треков")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button {
+                        player.play(artistTracks, startingAt: 0, fileURL: library.fileURL)
+                    } label: {
+                        Image(systemName: "play.fill")
+                            .frame(width: 42, height: 42)
+                            .background(.white, in: Circle())
+                            .foregroundStyle(.black)
+                    }
+                    .disabled(artistTracks.isEmpty)
+                }
+                .padding(.vertical, 6)
+            }
+            Section("Треки") {
+                ForEach(Array(artistTracks.enumerated()), id: \.element.id) { index, track in
+                    TrackRow(
+                        track: track,
+                        isCurrent: player.currentTrack?.id == track.id,
+                        artworkURL: library.artworkURL(for: track),
+                        play: { player.play(artistTracks, startingAt: index, fileURL: library.fileURL) },
+                        favorite: { library.toggleFavorite(track) }
+                    )
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle(artist)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct AlbumBrowserView: View {
+    @ObservedObject var library: LibraryStore
+    @ObservedObject var player: PlayerEngine
+
+    var body: some View {
+        List(library.albums, id: \.self) { album in
+            NavigationLink {
+                AlbumDetailView(album: album, library: library, player: player)
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "square.stack")
+                        .font(.title2)
+                        .frame(width: 42, height: 42)
+                        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 9))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(album)
+                        let items = library.tracks(inAlbum: album)
+                        Text("\(items.first?.artist ?? "Исполнитель неизвестен") · \(items.count) треков")
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+            }
+        }
+        .navigationTitle("Альбомы")
+    }
+}
+
+private struct AlbumDetailView: View {
+    let album: String
+    @ObservedObject var library: LibraryStore
+    @ObservedObject var player: PlayerEngine
+
+    private var albumTracks: [Track] { library.tracks(inAlbum: album) }
+
+    var body: some View {
+        List {
+            Section {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(album).font(.title2.bold())
+                        Text("\(albumTracks.count) треков")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button {
+                        player.play(albumTracks, startingAt: 0, fileURL: library.fileURL)
+                    } label: {
+                        Image(systemName: "play.fill")
+                            .frame(width: 42, height: 42)
+                            .background(.white, in: Circle())
+                            .foregroundStyle(.black)
+                    }
+                    .disabled(albumTracks.isEmpty)
+                }
+                .padding(.vertical, 6)
+            }
+            Section("Треки") {
+                ForEach(Array(albumTracks.enumerated()), id: \.element.id) { index, track in
+                    TrackRow(
+                        track: track,
+                        isCurrent: player.currentTrack?.id == track.id,
+                        artworkURL: library.artworkURL(for: track),
+                        play: { player.play(albumTracks, startingAt: index, fileURL: library.fileURL) },
+                        favorite: { library.toggleFavorite(track) }
+                    )
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle(album)
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
