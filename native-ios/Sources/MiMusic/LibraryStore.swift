@@ -23,6 +23,7 @@ final class LibraryStore: ObservableObject {
     @Published private(set) var lastLibraryImportSummary: String?
     @Published private(set) var recentTracks: [Track] = []
     @Published private(set) var artistProfiles: [String: ArtistProfile] = [:]
+    @Published private(set) var isLoading = true
 
     private let audioDirectory: URL
     private let artworkDirectory: URL
@@ -58,8 +59,53 @@ final class LibraryStore: ObservableObject {
         try? FileManager.default.createDirectory(at: artworkDirectory, withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(at: playlistArtworkDirectory, withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(at: artistArtworkDirectory, withIntermediateDirectories: true)
-        load()
-        updateFilteredTracks()
+        let manifestURL = self.manifestURL
+        let playlistsURL = self.playlistsURL
+        let recentURL = self.recentURL
+        let artistProfilesURL = self.artistProfilesURL
+        let audioDirectory = self.audioDirectory
+
+        Task { [weak self] in
+            let loaded = await Task.detached(priority: .utility) {
+                var loadedTracks: [Track] = []
+                var loadedPlaylists: [MusicPlaylist] = []
+                var loadedRecentIDs: [UUID] = []
+                var loadedProfiles: [String: ArtistProfile] = [:]
+
+                if let data = try? Data(contentsOf: manifestURL),
+                   let decoded = try? JSONDecoder().decode([Track].self, from: data) {
+                    loadedTracks = decoded.filter {
+                        FileManager.default.fileExists(atPath: audioDirectory.appendingPathComponent($0.fileName).path)
+                    }
+                }
+                if let data = try? Data(contentsOf: playlistsURL),
+                   let decoded = try? JSONDecoder().decode([MusicPlaylist].self, from: data) {
+                    loadedPlaylists = decoded
+                }
+                if let data = try? Data(contentsOf: recentURL),
+                   let decoded = try? JSONDecoder().decode([UUID].self, from: data) {
+                    loadedRecentIDs = decoded
+                }
+                if let data = try? Data(contentsOf: artistProfilesURL),
+                   let decoded = try? JSONDecoder().decode([String: ArtistProfile].self, from: data) {
+                    loadedProfiles = decoded
+                }
+
+                let availableIDs = Set(loadedTracks.map(\\.id))
+                loadedRecentIDs = loadedRecentIDs.filter { availableIDs.contains($0) }
+                return (tracks: loadedTracks, playlists: loadedPlaylists,
+                        recentIDs: loadedRecentIDs, profiles: loadedProfiles)
+            }.value
+
+            guard let self else { return }
+            self.tracks = loaded.tracks
+            self.playlists = loaded.playlists
+            self.recentTrackIDs = loaded.recentIDs
+            self.artistProfiles = loaded.profiles
+            self.refreshRecentTracks()
+            self.updateFilteredTracks()
+            self.isLoading = false
+        }
     }
 
     private func rebuildLibraryIndexes() {
@@ -684,28 +730,6 @@ final class LibraryStore: ObservableObject {
             refreshRecentTracks()
             lastLibraryImportSummary = "Восстановлено треков: \(tracks.count), плейлистов: \(playlists.count). Файлов и обложек извлечено: \(restored.restoredFiles)."
         }
-    }
-
-    private func load() {
-        if let data = try? Data(contentsOf: manifestURL),
-           let decoded = try? JSONDecoder().decode([Track].self, from: data) {
-            tracks = decoded.filter { FileManager.default.fileExists(atPath: fileURL(for: $0).path) }
-        }
-        if let data = try? Data(contentsOf: playlistsURL),
-           let decoded = try? JSONDecoder().decode([MusicPlaylist].self, from: data) {
-            playlists = decoded
-        }
-        if let data = try? Data(contentsOf: recentURL),
-           let decoded = try? JSONDecoder().decode([UUID].self, from: data) {
-            recentTrackIDs = decoded
-        }
-        let availableTrackIDs = Set(tracks.map(\.id))
-        recentTrackIDs = recentTrackIDs.filter { availableTrackIDs.contains($0) }
-        if let data = try? Data(contentsOf: artistProfilesURL),
-           let decoded = try? JSONDecoder().decode([String: ArtistProfile].self, from: data) {
-            artistProfiles = decoded
-        }
-        refreshRecentTracks()
     }
 
     private func save() {
