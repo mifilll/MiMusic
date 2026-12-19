@@ -1,6 +1,6 @@
 import Foundation
 
-struct Track: Identifiable, Codable, Hashable {
+struct Track: Identifiable, Codable, Hashable, Sendable {
     let id: UUID
     var title: String
     var artist: String
@@ -26,7 +26,7 @@ struct Track: Identifiable, Codable, Hashable {
     }
 }
 
-struct MusicPlaylist: Identifiable, Codable, Hashable {
+struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
     let id: UUID
     var name: String
     var trackIDs: [UUID]
