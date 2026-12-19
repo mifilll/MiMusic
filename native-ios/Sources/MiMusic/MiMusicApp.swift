@@ -1177,10 +1177,7 @@ private struct AlbumArtwork: View {
 
 private struct SettingsView: View {
     @ObservedObject var library: LibraryStore
-    @State private var exportURL: URL?
     @State private var backupURL: URL?
-    @State private var showingImport = false
-    @State private var showingExport = false
     @State private var showingBackupImport = false
     @State private var showingBackupExport = false
 
@@ -1204,38 +1201,18 @@ private struct SettingsView: View {
                     Text("ZIP включает музыку, обложки, плейлисты, избранное, историю и статистику артистов. Восстановление заменяет текущую медиатеку.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                Section("Совместимость") {
-                    Button { exportURL = library.exportLibrary(); showingExport = exportURL != nil } label: {
-                        Label("Экспортировать только JSON", systemImage: "doc.text")
-                    }
-                    Button { showingImport = true } label: {
-                        Label("Импортировать JSON-манифест", systemImage: "square.and.arrow.down")
-                    }
-                    Text("JSON не содержит аудиофайлы. Для полного переноса используй ZIP-копию.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
                 Section("О MiMusic") {
                     LabeledContent("Версия", value: "2.0")
                     Text("Локальный музыкальный плеер. Без аккаунта и без DJ-переходов.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }.navigationTitle("Настройки")
-            .fileExporter(isPresented: $showingExport, document: JSONFileDocument(url: exportURL),
-                          contentType: .json, defaultFilename: "MiMusic-Library") { _ in }
             .fileExporter(isPresented: $showingBackupExport, document: ZIPFileDocument(url: backupURL),
                           contentType: .zip, defaultFilename: "MiMusic-Backup") { _ in }
             .fileImporter(isPresented: $showingBackupImport, allowedContentTypes: [.zip]) { result in
                 switch result {
                 case .success(let url): library.importBackup(from: url)
-                case .failure(let error): print("ZIP restore picker failed: \\(error)")
-                }
-            }
-            .fileImporter(isPresented: $showingImport, allowedContentTypes: [.json]) { result in
-                switch result {
-                case .success(let url):
-                    library.importLibrary(from: url)
-                case .failure(let error):
-                    print("Library restore picker failed: \(error)")
+                case .failure(let error): print("ZIP restore picker failed: \(error)")
                 }
             }
             .alert("Восстановление библиотеки", isPresented: Binding(
@@ -1250,15 +1227,7 @@ private struct SettingsView: View {
     }
 }
 
-private struct JSONFileDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [.json] }
-    var data: Data
-    init(url: URL?) { data = (try? Data(contentsOf: url ?? URL(fileURLWithPath: "/dev/null"))) ?? Data() }
-    init(configuration: ReadConfiguration) throws { data = configuration.file.regularFileContents ?? Data() }
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
-}
 
- 
 private struct ZIPFileDocument: FileDocument {
     static var readableContentTypes: [UTType] { [.zip] }
     var data: Data
