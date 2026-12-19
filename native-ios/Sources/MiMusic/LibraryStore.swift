@@ -13,6 +13,7 @@ final class LibraryStore: ObservableObject {
     @Published private(set) var recentTracks: [Track] = []
 
     private let audioDirectory: URL
+    private let artworkDirectory: URL
     private let manifestURL: URL
     private let playlistsURL: URL
     private let recentURL: URL
@@ -24,10 +25,12 @@ final class LibraryStore: ObservableObject {
             appropriateFor: nil, create: true
         )) ?? FileManager.default.temporaryDirectory
         audioDirectory = support.appendingPathComponent("Audio", isDirectory: true)
+        artworkDirectory = support.appendingPathComponent("Artwork", isDirectory: true)
         manifestURL = support.appendingPathComponent("library.json")
         playlistsURL = support.appendingPathComponent("playlists.json")
         recentURL = support.appendingPathComponent("recently-played.json")
         try? FileManager.default.createDirectory(at: audioDirectory, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: artworkDirectory, withIntermediateDirectories: true)
         load()
     }
 
@@ -48,6 +51,12 @@ final class LibraryStore: ObservableObject {
 
     func fileURL(for track: Track) -> URL {
         audioDirectory.appendingPathComponent(track.fileName)
+    }
+
+    func artworkURL(for track: Track) -> URL? {
+        guard let name = track.artworkFileName else { return nil }
+        let url = artworkDirectory.appendingPathComponent(name)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
     func importFiles(_ urls: [URL]) {
@@ -96,11 +105,22 @@ final class LibraryStore: ObservableObject {
         let title = metadata.first(where: { $0.commonKey?.rawValue == "title" })?.stringValue
         let artist = metadata.first(where: { $0.commonKey?.rawValue == "artist" })?.stringValue
         let album = metadata.first(where: { $0.commonKey?.rawValue == "albumName" })?.stringValue
+        let artworkData = metadata.first(where: { $0.commonKey?.rawValue == "artwork" })?.dataValue
         guard let index = tracks.firstIndex(where: { $0.id == id }) else { return }
         if let title, !title.isEmpty { tracks[index].title = title }
         if let artist, !artist.isEmpty { tracks[index].artist = artist }
         if let album, !album.isEmpty { tracks[index].album = album }
         if duration.isFinite && duration > 0 { tracks[index].duration = duration }
+        if tracks[index].artworkFileName == nil, let artworkData, !artworkData.isEmpty {
+            let name = "\(id.uuidString).artwork"
+            let destination = artworkDirectory.appendingPathComponent(name)
+            do {
+                try artworkData.write(to: destination, options: .atomic)
+                tracks[index].artworkFileName = name
+            } catch {
+                print("Artwork extraction failed for \(id): \(error)")
+            }
+        }
         save()
     }
 
@@ -131,6 +151,7 @@ final class LibraryStore: ObservableObject {
 
     func delete(_ track: Track) {
         try? FileManager.default.removeItem(at: fileURL(for: track))
+        if let artwork = artworkURL(for: track) { try? FileManager.default.removeItem(at: artwork) }
         tracks.removeAll { $0.id == track.id }
         recentTrackIDs.removeAll { $0 == track.id }
         refreshRecentTracks()
