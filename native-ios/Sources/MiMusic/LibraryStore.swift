@@ -92,7 +92,7 @@ final class LibraryStore: ObservableObject {
     func playlistArtworkURL(for playlist: MusicPlaylist) -> URL? {
         guard let name = playlist.artworkFileName else { return nil }
         let url = playlistArtworkDirectory.appendingPathComponent(name)
-        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+        return url
     }
 
     func updatePlaylist(_ playlist: MusicPlaylist, name: String, author: String, artworkData: Data? = nil, clearArtwork: Bool = false) {
@@ -133,7 +133,7 @@ final class LibraryStore: ObservableObject {
     func artworkURL(for track: Track) -> URL? {
         guard let name = track.artworkFileName else { return nil }
         let url = artworkDirectory.appendingPathComponent(name)
-        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+        return url
     }
 
     func importFiles(_ urls: [URL]) {
@@ -223,7 +223,7 @@ final class LibraryStore: ObservableObject {
     func artistArtworkURL(for artist: String) -> URL? {
         guard let name = artistProfile(for: artist).artworkFileName else { return nil }
         let url = artistArtworkDirectory.appendingPathComponent(name)
-        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+        return url
     }
 
     func updateArtistArtwork(for artist: String, imageData: Data?) {
