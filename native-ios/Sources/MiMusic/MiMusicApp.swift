@@ -8,7 +8,6 @@ struct MiMusicApp: App {
     @StateObject private var player = PlayerEngine()
     @State private var showingImporter = false
     @State private var showingNowPlaying = false
-    @State private var editingTrack: Track?
 
     var body: some Scene {
         WindowGroup {
@@ -54,11 +53,6 @@ struct MiMusicApp: App {
             .sheet(isPresented: $showingNowPlaying) {
                 NowPlayingView(player: player)
             }
-            .sheet(item: $editingTrack) { track in
-                TrackMetadataEditor(track: track) { title, artist, album in
-                    library.updateMetadata(for: track, title: title, artist: artist, album: album)
-                }
-            }
             .onAppear { player.onTrackStarted = { library.recordPlayback($0) } }
             .fileImporter(isPresented: $showingImporter,
                           allowedContentTypes: [.audio, .mp3, .mpeg4Audio],
@@ -86,6 +80,7 @@ private struct LibraryView: View {
     @ObservedObject var library: LibraryStore
     @ObservedObject var player: PlayerEngine
     @Binding var showingImporter: Bool
+    @State private var editingTrack: Track?
 
     var body: some View {
         NavigationStack {
@@ -114,8 +109,8 @@ private struct LibraryView: View {
                         Section("Все треки") {
                             ForEach(library.filteredTracks) { track in
                                 TrackRow(track: track,
-                                         artworkURL: library.artworkURL(for: track),
                                          isCurrent: player.currentTrack?.id == track.id,
+                                         artworkURL: library.artworkURL(for: track),
                                          play: { play(library.filteredTracks, at: library.filteredTracks.firstIndex(of: track) ?? 0) },
                                          favorite: { library.toggleFavorite(track) })
                                 .swipeActions(edge: .trailing) {
@@ -129,11 +124,18 @@ private struct LibraryView: View {
                                     } label: {
                                         Label("Изменить информацию", systemImage: "pencil")
                                     }
-                                    Button {
-                                        library.toggleFavorite(track)
-                                    } label: {
-                                        Label(track.isFavorite ? "Убрать из избранного" : "В избранное",
-                                              systemImage: track.isFavorite ? "heart.slash" : "heart")
+                                    if track.isFavorite {
+                                        Button {
+                                            library.toggleFavorite(track)
+                                        } label: {
+                                            Label("Убрать из избранного", systemImage: "heart.slash")
+                                        }
+                                    } else {
+                                        Button {
+                                            library.toggleFavorite(track)
+                                        } label: {
+                                            Label("В избранное", systemImage: "heart")
+                                        }
                                     }
                                 }
                             }
@@ -144,6 +146,11 @@ private struct LibraryView: View {
                 }
             }
             .navigationTitle("MiMusic")
+            .sheet(item: $editingTrack) { track in
+                TrackMetadataEditor(track: track) { title, artist, album in
+                    library.updateMetadata(for: track, title: title, artist: artist, album: album)
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button { showingImporter = true } label: { Image(systemName: "plus") }
