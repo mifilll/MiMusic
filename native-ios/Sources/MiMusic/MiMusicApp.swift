@@ -891,9 +891,11 @@ private struct ArtworkThumbnail: View {
                 return
             }
             let pixelSize = maxPixelSize
-            image = await Task.detached(priority: .utility) {
+            let loadedImage = await Task.detached(priority: .utility) {
                 ArtworkImageCache.image(at: url, maxPixelSize: pixelSize)
             }.value
+            guard !Task.isCancelled else { return }
+            image = loadedImage
         }
     }
 }
