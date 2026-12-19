@@ -4,6 +4,7 @@ import Foundation
 enum TrackModelTests {
     static func main() throws {
         try testTrackCodableRoundTrip()
+        try testLegacyTrackWithoutArtworkStillDecodes()
         try testPlaylistCodableRoundTrip()
         try testDefaultValuesAndIdentity()
         try testPlaybackQueueOrderAndNavigation()
@@ -11,7 +12,7 @@ enum TrackModelTests {
         try testPlaybackQueueRepeatModes()
         try testPlaybackQueueEmptyAndMissingTrackAdvance()
         try testPlaybackQueueReorderingPreservesCurrentTrack()
-        print("MiMusic model tests passed: 8 test groups")
+        print("MiMusic model tests passed: 9 test groups")
     }
 
     private static func testTrackCodableRoundTrip() throws {
@@ -29,6 +30,24 @@ enum TrackModelTests {
         precondition(decoded == original, "Track must survive JSON encode/decode")
         precondition(decoded.isFavorite, "Favorite state must be preserved")
         precondition(decoded.duration == 187.5, "Track duration must be preserved")
+    }
+
+    private static func testLegacyTrackWithoutArtworkStillDecodes() throws {
+        let legacy = """
+        {
+          "id": "00000000-0000-0000-0000-000000000001",
+          "title": "Legacy Track",
+          "artist": "Legacy Artist",
+          "album": "Legacy Album",
+          "duration": 120,
+          "fileName": "legacy.mp3",
+          "isFavorite": false,
+          "dateAdded": 1700000000
+        }
+        """.data(using: .utf8)!
+        let decoded = try JSONDecoder().decode(Track.self, from: legacy)
+        precondition(decoded.title == "Legacy Track", "Legacy library entries must remain readable")
+        precondition(decoded.artworkFileName == nil, "Artwork must remain optional for old libraries")
     }
 
     private static func testPlaylistCodableRoundTrip() throws {
