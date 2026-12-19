@@ -36,7 +36,7 @@
   A10000000000000000000020 = {isa = PBXBuildFile; fileRef = A1000000000000000000001F;};
   A1000000000000000000002D = {isa = PBXBuildFile; fileRef = A10000000000000000000021; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy,);};};
   A1000000000000000000001E /* App icon asset catalog in Resources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001D;};
-  A10000000000000000000023 /* Widget sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000020,); runOnlyForDeploymentPostprocessing = 0;};
+  A10000000000000000000023 /* Widget sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000020,A10000000000000000000034,); runOnlyForDeploymentPostprocessing = 0;};
   A10000000000000000000024 /* Widget frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
   A10000000000000000000025 /* Widget resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
   A1000000000000000000002A /* Embed App Extensions */ = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (A1000000000000000000002D,); name = "Embed App Extensions"; runOnlyForDeploymentPostprocessing = 0;};
