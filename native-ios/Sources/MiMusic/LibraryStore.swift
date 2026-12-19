@@ -289,6 +289,29 @@ final class LibraryStore: ObservableObject {
         }
 
         guard !metadata.isEmpty else { return }
+        let existingArtworkIDs = Set(tracks.compactMap { track in
+            track.artworkFileName == nil ? nil : track.id
+        })
+        let artworkCandidates = metadata.compactMap { item -> (UUID, Data)? in
+            guard !existingArtworkIDs.contains(item.id),
+                  let data = item.artworkData, !data.isEmpty else { return nil }
+            return (item.id, data)
+        }
+        let artworkDirectory = self.artworkDirectory
+        let savedArtworkIDs = await Task.detached(priority: .utility) {
+            var saved = Set<UUID>()
+            for (id, data) in artworkCandidates {
+                let destination = artworkDirectory.appendingPathComponent("\(id.uuidString).artwork")
+                do {
+                    try data.write(to: destination, options: .atomic)
+                    saved.insert(id)
+                } catch {
+                    print("Artwork extraction failed for \(id): \(error)")
+                }
+            }
+            return saved
+        }.value
+
         var updatedTracks = tracks
         var changed = false
         for item in metadata {
@@ -298,16 +321,8 @@ final class LibraryStore: ObservableObject {
             if let artist = item.artist, !artist.isEmpty { track.artist = artist }
             if let album = item.album, !album.isEmpty { track.album = album }
             if item.duration.isFinite && item.duration > 0 { track.duration = item.duration }
-
-            if track.artworkFileName == nil, let artwork = item.artworkData, !artwork.isEmpty {
-                let name = "\(item.id.uuidString).artwork"
-                let destination = artworkDirectory.appendingPathComponent(name)
-                do {
-                    try artwork.write(to: destination, options: .atomic)
-                    track.artworkFileName = name
-                } catch {
-                    print("Artwork extraction failed for \(item.id): \(error)")
-                }
+            if savedArtworkIDs.contains(item.id) {
+                track.artworkFileName = "\(item.id.uuidString).artwork"
             }
             updatedTracks[index] = track
             changed = true
@@ -321,33 +336,6 @@ final class LibraryStore: ObservableObject {
 
     func clearImportSummary() { lastImportSummary = nil }
     func clearLibraryImportSummary() { lastLibraryImportSummary = nil }
-    private func enrichMetadata(for id: UUID, at url: URL) async {
-        let asset = AVURLAsset(url: url)
-        let metadata = (try? await asset.load(.commonMetadata)) ?? []
-        let duration = (try? await asset.load(.duration).seconds) ?? 0
-        let title = metadata.first(where: { $0.commonKey?.rawValue == "title" })?.stringValue
-        let artist = metadata.first(where: { $0.commonKey?.rawValue == "artist" })?.stringValue
-        let album = metadata.first(where: { $0.commonKey?.rawValue == "albumName" })?.stringValue
-        let artworkData = metadata.first(where: { $0.commonKey?.rawValue == "artwork" })?.dataValue
-        guard let index = trackIndexLookup[id] else { return }
-        var updatedTrack = tracks[index]
-        if let title, !title.isEmpty { updatedTrack.title = title }
-        if let artist, !artist.isEmpty { updatedTrack.artist = artist }
-        if let album, !album.isEmpty { updatedTrack.album = album }
-        if duration.isFinite && duration > 0 { updatedTrack.duration = duration }
-        if updatedTrack.artworkFileName == nil, let artworkData, !artworkData.isEmpty {
-            let name = "\(id.uuidString).artwork"
-            let destination = artworkDirectory.appendingPathComponent(name)
-            do {
-                try artworkData.write(to: destination, options: .atomic)
-                updatedTrack.artworkFileName = name
-            } catch {
-                print("Artwork extraction failed for \(id): \(error)")
-            }
-        }
-        tracks[index] = updatedTrack
-        save()
-    }
 
     func recordPlayback(_ track: Track) {
         guard trackLookup[track.id] != nil else { return }
