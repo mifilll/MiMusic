@@ -11,6 +11,7 @@ struct MiMusicApp: App {
     @StateObject private var player = PlayerEngine()
     @State private var showingImporter = false
     @State private var showingNowPlaying = false
+    @State private var presentedTrack: Track?
     @State private var isMiniPlayerHidden = false
 
     var body: some Scene {
@@ -53,17 +54,23 @@ struct MiMusicApp: App {
                         progress: player.progress,
                         togglePlayback: { player.togglePlayback() },
                         next: { player.next() },
-                        open: { guard player.currentTrack != nil else { return }; showingNowPlaying = true },
+                        open: {
+                            guard let track = player.currentTrack else { return }
+                            presentedTrack = track
+                            showingNowPlaying = true
+                        },
                         close: { player.stopCurrentTrack(); isMiniPlayerHidden = true }
                     )
                     .padding(.horizontal, 12)
                     .padding(.bottom, 58)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .animation(.spring(response: 0.34, dampingFraction: 0.88), value: player.currentTrack?.id)
                 }
             }
-            .animation(.easeOut(duration: 0.16), value: isMiniPlayerHidden)
             .onChange(of: player.currentTrack?.id) { _ in
-                isMiniPlayerHidden = false
+                if player.currentTrack != nil {
+                    isMiniPlayerHidden = false
+                }
             }
             .onChange(of: scenePhase) { phase in
                 if phase != .active {
@@ -75,12 +82,15 @@ struct MiMusicApp: App {
                     library.flushListeningStats()
                 }
             }
-            .sheet(isPresented: $showingNowPlaying) {
-                if player.currentTrack != nil {
-                    NowPlayingView(player: player, progress: player.progress, library: library)
+            .sheet(isPresented: $showingNowPlaying, onDismiss: {
+                presentedTrack = nil
+            }) {
+                if let track = presentedTrack ?? player.currentTrack {
+                    NowPlayingView(player: player, progress: player.progress, library: library, presentedTrack: track)
                         .presentationDragIndicator(.visible)
                 } else {
-                    EmptyView()
+                    Color(red: 0.018, green: 0.02, blue: 0.03)
+                        .ignoresSafeArea()
                 }
             }
             .onAppear {
@@ -137,20 +147,19 @@ private struct LibraryView: View {
                     header
 
                     ZStack {
+                        libraryHero
+                            .opacity(player.currentTrack == nil ? 1 : 0)
+                            .allowsHitTesting(player.currentTrack == nil)
+
                         if let track = player.currentTrack {
                             nowPlayingHero(track)
-                                .transition(.asymmetric(
-                                    insertion: .opacity.combined(with: .scale(scale: 0.975, anchor: .top)),
-                                    removal: .opacity
-                                ))
-                        } else {
-                            libraryHero
-                                .transition(.asymmetric(
-                                    insertion: .opacity.combined(with: .scale(scale: 0.985, anchor: .top)),
-                                    removal: .opacity
-                                ))
+                                .opacity(1)
+                                .allowsHitTesting(true)
+                                .transition(.opacity)
                         }
                     }
+                    .frame(height: 208)
+                    .clipped()
                     .animation(.spring(response: 0.42, dampingFraction: 0.88), value: player.currentTrack != nil)
 
                     if !library.artists.isEmpty {
@@ -276,6 +285,7 @@ private struct LibraryView: View {
             .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(.white.opacity(0.09), lineWidth: 1))
         }
         .buttonStyle(.plain)
+        .frame(height: 208)
     }
 
     private var libraryHero: some View {
@@ -339,7 +349,7 @@ private struct LibraryView: View {
                 }
                 .padding(22)
             }
-            .frame(minHeight: 208)
+            .frame(height: 208)
             .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -1505,14 +1515,19 @@ private struct NowPlayingView: View {
     @ObservedObject var player: PlayerEngine
     @ObservedObject var progress: PlayerProgress
     @ObservedObject var library: LibraryStore
+    let presentedTrack: Track
     @State private var showingQueue = false
     @State private var selectedArtwork: PhotosPickerItem?
     @State private var isScrubbing = false
     @State private var scrubTime: TimeInterval = 0
     @State private var accentColor = Color(red: 0.40, green: 0.72, blue: 0.92)
 
+    private var visibleTrack: Track {
+        player.currentTrack ?? presentedTrack
+    }
+
     private var currentArtworkURL: URL? {
-        player.currentTrack.flatMap { library.artworkURL(for: $0) }
+        library.artworkURL(for: visibleTrack)
     }
 
     var body: some View {
@@ -1547,7 +1562,7 @@ private struct NowPlayingView: View {
                         .padding(.horizontal, 24)
                         .padding(.top, 24)
 
-                        AlbumArtwork(track: player.currentTrack, artworkURL: currentArtworkURL)
+                        AlbumArtwork(track: visibleTrack, artworkURL: currentArtworkURL)
                             .frame(maxWidth: 340)
                             .aspectRatio(1, contentMode: .fit)
                             .padding(.horizontal, 25)
@@ -1555,7 +1570,7 @@ private struct NowPlayingView: View {
                             .shadow(color: accentColor.opacity(0.23), radius: 34, y: 16)
                             .animation(.easeInOut(duration: 0.65), value: player.currentTrack?.id)
 
-                        if let track = player.currentTrack {
+                        if let track = visibleTrack {
                             HStack(spacing: 18) {
                                 PhotosPicker(selection: $selectedArtwork, matching: .images) {
                                     Label("Обложка", systemImage: "photo")
@@ -1587,17 +1602,17 @@ private struct NowPlayingView: View {
 
                         HStack(alignment: .center, spacing: 14) {
                             VStack(alignment: .leading, spacing: 6) {
-                                Text(player.currentTrack?.title ?? "Выбери трек")
+                                Text(visibleTrack.title)
                                     .font(.title2.weight(.bold))
                                     .tracking(-0.55)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.75)
                                     .foregroundStyle(.white)
-                                Text(player.currentTrack?.artist ?? "Твоя музыка будет здесь")
+                                Text(visibleTrack.artist)
                                     .font(.subheadline)
                                     .lineLimit(1)
                                     .foregroundStyle(.white.opacity(0.58))
-                                if let album = player.currentTrack?.album,
+                                if let album = Optional(visibleTrack.album),
                                    !album.isEmpty, album != "Unknown Album" {
                                     Text(album)
                                         .font(.caption)
@@ -1606,7 +1621,7 @@ private struct NowPlayingView: View {
                                 }
                             }
                             Spacer(minLength: 0)
-                            if let track = player.currentTrack {
+                            if let track = visibleTrack {
                                 Button {
                                     library.toggleFavorite(track)
                                 } label: {
