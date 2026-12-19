@@ -6,7 +6,11 @@ enum TrackModelTests {
         try testTrackCodableRoundTrip()
         try testPlaylistCodableRoundTrip()
         try testDefaultValuesAndIdentity()
-        print("MiMusic model tests passed: 3 test groups")
+        try testPlaybackQueueOrderAndNavigation()
+        try testPlaybackQueueShufflePreservesCurrentAndContents()
+        try testPlaybackQueueRepeatModes()
+        try testPlaybackQueueEmptyAndMissingTrackAdvance()
+        print("MiMusic model tests passed: 7 test groups")
     }
 
     private static func testTrackCodableRoundTrip() throws {
