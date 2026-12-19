@@ -9,7 +9,8 @@
   A10000000000000000000004 /* Products */ = {isa = PBXGroup; children = (A10000000000000000000009,); name = Products; sourceTree = "<group>";};
   A10000000000000000000006 /* Sources */ = {isa = PBXGroup; children = (A1000000000000000000000A, A1000000000000000000000B, A1000000000000000000000C, A1000000000000000000000D, A1000000000000000000001B, A1000000000000000000001D,); path = Sources/MiMusic; sourceTree = "<group>";};
   A10000000000000000000007 /* Config */ = {isa = PBXGroup; children = (A1000000000000000000000E,); name = Config; path = Config; sourceTree = "<group>";};
-  A1000000000000000000001D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>";};\n  A10000000000000000000008 /* Frameworks */ = {isa = PBXGroup; children = (); name = Frameworks; sourceTree = "<group>";};
+  A1000000000000000000001D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>";};
+  A10000000000000000000008 /* Frameworks */ = {isa = PBXGroup; children = (); name = Frameworks; sourceTree = "<group>";};
   A10000000000000000000009 /* MiMusic.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MiMusic.app; sourceTree = BUILT_PRODUCTS_DIR;};
   A1000000000000000000000A /* MiMusicApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MiMusicApp.swift; sourceTree = "<group>";};
   A1000000000000000000000B /* Track.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Track.swift; sourceTree = "<group>";};
@@ -23,7 +24,8 @@
   A10000000000000000000012 = {isa = PBXBuildFile; fileRef = A1000000000000000000000C;};
   A10000000000000000000013 = {isa = PBXBuildFile; fileRef = A1000000000000000000000D;};
   A1000000000000000000001C = {isa = PBXBuildFile; fileRef = A1000000000000000000001B;};
-  A1000000000000000000001E /* App icon asset catalog in Resources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001D;};\n  A10000000000000000000014 /* Frameworks phase */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+  A1000000000000000000001E /* App icon asset catalog in Resources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001D;};
+  A10000000000000000000014 /* Frameworks phase */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
   A10000000000000000000015 /* Resources phase */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A1000000000000000000001E,); runOnlyForDeploymentPostprocessing = 0;};
   A10000000000000000000005 /* MiMusic */ = {isa = PBXNativeTarget; buildConfigurationList = A10000000000000000000016; buildPhases = (A1000000000000000000000F, A10000000000000000000014, A10000000000000000000015,); buildRules = (); dependencies = (); name = MiMusic; productName = MiMusic; productReference = A10000000000000000000009; productType = "com.apple.product-type.application";};
   A10000000000000000000002 = {isa = XCConfigurationList; buildConfigurations = (A10000000000000000000017, A10000000000000000000018,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
