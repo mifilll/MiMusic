@@ -54,7 +54,10 @@ struct MiMusicApp: App {
             .sheet(isPresented: $showingNowPlaying) {
                 NowPlayingView(player: player, library: library)
             }
-            .onAppear { player.onTrackStarted = { library.recordPlayback($0) } }
+            .onAppear {
+                player.onTrackStarted = { library.recordPlayback($0) }
+                player.onListeningTime = { track, seconds in library.recordListening(track, seconds: seconds) }
+            }
             .fileImporter(isPresented: $showingImporter,
                           allowedContentTypes: [.audio, .mp3, .mpeg4Audio],
                           allowsMultipleSelection: true) { result in
@@ -227,30 +230,62 @@ private struct ArtistDetailView: View {
     let artist: String
     @ObservedObject var library: LibraryStore
     @ObservedObject var player: PlayerEngine
+    @State private var selectedArtistPhoto: PhotosPickerItem?
 
     private var artistTracks: [Track] { library.tracks(byArtist: artist) }
+    private var profile: ArtistProfile { library.artistProfile(for: artist) }
 
     var body: some View {
         List {
             Section {
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(artist).font(.title2.bold())
-                        Text("\(artistTracks.count) треков")
-                            .font(.caption).foregroundStyle(.secondary)
+                VStack(spacing: 12) {
+                    ZStack(alignment: .bottomTrailing) {
+                        Group {
+                            if let url = library.artistArtworkURL(for: artist),
+                               let image = UIImage(contentsOfFile: url.path) {
+                                Image(uiImage: image).resizable().scaledToFill()
+                            } else {
+                                Circle().fill(.white.opacity(0.09))
+                                    .overlay { Image(systemName: "person.fill").font(.system(size: 42)).foregroundStyle(.secondary) }
+                            }
+                        }
+                        .frame(width: 112, height: 112)
+                        .clipShape(Circle())
+                        PhotosPicker(selection: $selectedArtistPhoto, matching: .images) {
+                            Image(systemName: "pencil")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(.black)
+                                .frame(width: 30, height: 30)
+                                .background(.white, in: Circle())
+                        }
+                        .offset(x: 2, y: 2)
                     }
-                    Spacer()
+                    Text(artist).font(.title2.bold())
+                    Text("\(artistTracks.count) треков")
+                        .font(.caption).foregroundStyle(.secondary)
+                    HStack(spacing: 22) {
+                        VStack(spacing: 3) {
+                            Text("\(profile.playCount)").font(.headline.monospacedDigit())
+                            Text("Запусков").font(.caption2).foregroundStyle(.secondary)
+                        }
+                        VStack(spacing: 3) {
+                            Text(listeningDuration(profile.listenedSeconds)).font(.headline.monospacedDigit())
+                            Text("Прослушано").font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
                     Button {
                         player.play(artistTracks, startingAt: 0, fileURL: library.fileURL)
                     } label: {
-                        Image(systemName: "play.fill")
-                            .frame(width: 42, height: 42)
-                            .background(.white, in: Circle())
+                        Label("Слушать", systemImage: "play.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 22).padding(.vertical, 11)
+                            .background(.white, in: Capsule())
                             .foregroundStyle(.black)
                     }
                     .disabled(artistTracks.isEmpty)
                 }
-                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
             }
             Section("Треки") {
                 ForEach(Array(artistTracks.enumerated()), id: \.element.id) { index, track in
@@ -264,10 +299,23 @@ private struct ArtistDetailView: View {
                 }
             }
         }
+        .onChange(of: selectedArtistPhoto) { _, item in
+            Task {
+                guard let data = try? await item?.loadTransferable(type: Data.self) else { return }
+                library.updateArtistArtwork(for: artist, imageData: data)
+                selectedArtistPhoto = nil
+            }
+        }
         .listStyle(.insetGrouped)
         .navigationTitle(artist)
         .navigationBarTitleDisplayMode(.inline)
     }
+}
+
+private func listeningDuration(_ seconds: TimeInterval) -> String {
+    let minutes = Int(max(0, seconds) / 60)
+    if minutes < 60 { return "\(minutes) мин" }
+    return "\(minutes / 60) ч \(minutes % 60) мин"
 }
 
 private struct AlbumBrowserView: View {
