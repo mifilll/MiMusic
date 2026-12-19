@@ -121,6 +121,14 @@ struct MiMusicApp: App {
                     }
                 case "favorites":
                     selectedTab = 1
+                case "recent":
+                    selectedTab = 2
+                case "playlists":
+                    selectedTab = 3
+                case "settings":
+                    selectedTab = 4
+                case "library":
+                    selectedTab = 0
                 default:
                     break
                 }
