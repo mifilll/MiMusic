@@ -6,7 +6,10 @@ import SwiftUI
 @MainActor
 final class LibraryStore: ObservableObject {
     @Published private(set) var tracks: [Track] = [] {
-        didSet { updateFilteredTracks() }
+        didSet {
+            rebuildLibraryIndexes()
+            updateFilteredTracks()
+        }
     }
     @Published private(set) var filteredTracks: [Track] = []
     @Published private(set) var favoriteTracks: [Track] = []
@@ -59,7 +62,7 @@ final class LibraryStore: ObservableObject {
         updateFilteredTracks()
     }
 
-    private func updateFilteredTracks() {
+    private func rebuildLibraryIndexes() {
         trackLookup = Dictionary(uniqueKeysWithValues: tracks.map { ($0.id, $0) })
         trackIndexLookup = Dictionary(uniqueKeysWithValues: tracks.enumerated().map { ($0.element.id, $0.offset) })
         favoriteTracks = tracks.filter(\.isFavorite)
@@ -92,7 +95,9 @@ final class LibraryStore: ObservableObject {
         albums = albumNamesByKey.values.sorted {
             $0.localizedCaseInsensitiveCompare($1) == .orderedAscending
         }
+    }
 
+    private func updateFilteredTracks() {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else {
             filteredTracks = tracks
@@ -232,18 +237,85 @@ final class LibraryStore: ObservableObject {
         }
     }
 
+    private struct ImportedTrackMetadata: Sendable {
+        let id: UUID
+        let title: String?
+        let artist: String?
+        let album: String?
+        let duration: TimeInterval
+        let artworkData: Data?
+    }
+
     private func enrichMetadataBatch(_ jobs: [(UUID, URL)]) async {
-        await withTaskGroup(of: Void.self) { group in
+        let metadata = await withTaskGroup(of: ImportedTrackMetadata.self) { group in
             var iterator = jobs.makeIterator()
             for _ in 0..<min(3, jobs.count) {
                 guard let job = iterator.next() else { break }
-                group.addTask { await self.enrichMetadata(for: job.0, at: job.1) }
-            }
-            while await group.next() != nil {
-                if let job = iterator.next() {
-                    group.addTask { await self.enrichMetadata(for: job.0, at: job.1) }
+                group.addTask {
+                    let asset = AVURLAsset(url: job.1)
+                    let values = (try? await asset.load(.commonMetadata)) ?? []
+                    let duration = (try? await asset.load(.duration).seconds) ?? 0
+                    return ImportedTrackMetadata(
+                        id: job.0,
+                        title: values.first(where: { $0.commonKey?.rawValue == "title" })?.stringValue,
+                        artist: values.first(where: { $0.commonKey?.rawValue == "artist" })?.stringValue,
+                        album: values.first(where: { $0.commonKey?.rawValue == "albumName" })?.stringValue,
+                        duration: duration,
+                        artworkData: values.first(where: { $0.commonKey?.rawValue == "artwork" })?.dataValue
+                    )
                 }
             }
+
+            var results: [ImportedTrackMetadata] = []
+            while let result = await group.next() {
+                results.append(result)
+                if let job = iterator.next() {
+                    group.addTask {
+                        let asset = AVURLAsset(url: job.1)
+                        let values = (try? await asset.load(.commonMetadata)) ?? []
+                        let duration = (try? await asset.load(.duration).seconds) ?? 0
+                        return ImportedTrackMetadata(
+                            id: job.0,
+                            title: values.first(where: { $0.commonKey?.rawValue == "title" })?.stringValue,
+                            artist: values.first(where: { $0.commonKey?.rawValue == "artist" })?.stringValue,
+                            album: values.first(where: { $0.commonKey?.rawValue == "albumName" })?.stringValue,
+                            duration: duration,
+                            artworkData: values.first(where: { $0.commonKey?.rawValue == "artwork" })?.dataValue
+                        )
+                    }
+                }
+            }
+            return results
+        }
+
+        guard !metadata.isEmpty else { return }
+        var updatedTracks = tracks
+        var changed = false
+        for item in metadata {
+            guard let index = trackIndexLookup[item.id] else { continue }
+            var track = updatedTracks[index]
+            if let title = item.title, !title.isEmpty { track.title = title }
+            if let artist = item.artist, !artist.isEmpty { track.artist = artist }
+            if let album = item.album, !album.isEmpty { track.album = album }
+            if item.duration.isFinite && item.duration > 0 { track.duration = item.duration }
+
+            if track.artworkFileName == nil, let artwork = item.artworkData, !artwork.isEmpty {
+                let name = "\(item.id.uuidString).artwork"
+                let destination = artworkDirectory.appendingPathComponent(name)
+                do {
+                    try artwork.write(to: destination, options: .atomic)
+                    track.artworkFileName = name
+                } catch {
+                    print("Artwork extraction failed for \(item.id): \(error)")
+                }
+            }
+            updatedTracks[index] = track
+            changed = true
+        }
+
+        if changed {
+            tracks = updatedTracks
+            save()
         }
     }
 
