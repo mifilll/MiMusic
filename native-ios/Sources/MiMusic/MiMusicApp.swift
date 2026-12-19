@@ -408,6 +408,7 @@ private struct MiniArtwork: View {
 
 private struct NowPlayingView: View {
     @ObservedObject var player: PlayerEngine
+    @State private var showingQueue = false
 
     var body: some View {
         NavigationStack {
@@ -525,7 +526,7 @@ private struct NowPlayingView: View {
                         .buttonStyle(.plain)
                         .padding(.top, 2)
 
-                        HStack(spacing: 34) {
+                        HStack(spacing: 24) {
                             Button { player.toggleShuffle() } label: {
                                 Label("Перемешать", systemImage: "shuffle")
                                     .font(.subheadline.weight(.medium))
@@ -537,6 +538,12 @@ private struct NowPlayingView: View {
                                     .font(.subheadline.weight(.medium))
                                     .foregroundStyle(player.repeatMode == .off ? .white.opacity(0.48) : .white)
                             }
+                            Button { showingQueue = true } label: {
+                                Label("Очередь · \(player.queueTracks.count)", systemImage: "list.bullet")
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(.white.opacity(0.82))
+                            }
+                            .disabled(player.queueTracks.isEmpty)
                         }
                         .buttonStyle(.plain)
                         .padding(.top, 2)
@@ -571,6 +578,83 @@ private struct NowPlayingView: View {
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
+        }
+        .sheet(isPresented: $showingQueue) {
+            PlaybackQueueView(player: player)
+        }
+    }
+}
+
+private struct PlaybackQueueView: View {
+    @ObservedObject var player: PlayerEngine
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    if let current = player.currentTrack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("СЕЙЧАС ИГРАЕТ")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(.secondary)
+                            Text(current.title).font(.headline)
+                            Text(current.artist).font(.caption).foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+                Section("Далее · \(player.queueTracks.count)") {
+                    ForEach(Array(player.queueTracks.enumerated()), id: \.element.id) { index, track in
+                        HStack(spacing: 12) {
+                            Button {
+                                player.playQueuedTrack(at: index)
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: track.id == player.queueCurrentTrackID ? "waveform" : "music.note")
+                                        .foregroundStyle(track.id == player.queueCurrentTrackID ? .primary : .secondary)
+                                        .frame(width: 28)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(track.title)
+                                            .foregroundStyle(.primary)
+                                            .lineLimit(1)
+                                        Text(track.artist)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                    Spacer()
+                                    if track.id == player.queueCurrentTrackID {
+                                        Text("Играет")
+                                            .font(.caption2.weight(.semibold))
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            Spacer(minLength: 0)
+                            Button(role: .destructive) {
+                                player.removeQueuedTrack(at: index)
+                            } label: {
+                                Image(systemName: "minus.circle")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Убрать из очереди")
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .navigationTitle("Очередь воспроизведения")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Готово") { dismiss() }
+                }
+            }
         }
     }
 }
