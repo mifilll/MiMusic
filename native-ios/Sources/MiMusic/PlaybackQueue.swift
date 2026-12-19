@@ -146,8 +146,8 @@ struct PlaybackQueue {
         } else if repeatMode == .all {
             playbackPosition = 0
         } else {
-            currentIndex = nil
-            playbackPosition = nil
+            // Keep the final track selected when repeat is off.
+            // This preserves the mini-player and allows the user to go back.
             return nil
         }
 
