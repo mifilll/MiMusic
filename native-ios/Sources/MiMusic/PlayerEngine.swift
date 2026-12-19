@@ -26,6 +26,8 @@ final class PlayerEngine: ObservableObject {
     private var timeObserver: Any?
     private var fileURLProvider: ((Track) -> URL?)?
     var onTrackStarted: ((Track) -> Void)?
+    var onListeningTime: ((Track, TimeInterval) -> Void)?
+    private var previousProgressTime: TimeInterval?
 
     init() {
         configureAudioSession()
@@ -36,7 +38,15 @@ final class PlayerEngine: ObservableObject {
         ) { [weak self] time in
             Task { @MainActor in
                 guard let self else { return }
-                self.currentTime = time.seconds.isFinite ? max(0, time.seconds) : 0
+                let newTime = time.seconds.isFinite ? max(0, time.seconds) : 0
+                if self.isPlaying, let previous = self.previousProgressTime {
+                    let delta = newTime - previous
+                    if delta > 0, delta <= 2.5, let track = self.currentTrack {
+                        self.onListeningTime?(track, delta)
+                    }
+                }
+                self.previousProgressTime = newTime
+                self.currentTime = newTime
                 if let itemDuration = self.player.currentItem?.duration.seconds,
                    itemDuration.isFinite && itemDuration > 0 {
                     self.duration = itemDuration
@@ -168,6 +178,7 @@ final class PlayerEngine: ObservableObject {
             player.pause()
             player.replaceCurrentItem(with: nil)
             currentTrack = nil
+            previousProgressTime = nil
             isPlaying = false
             currentTime = 0
             duration = 0
@@ -182,6 +193,7 @@ final class PlayerEngine: ObservableObject {
         }
         currentTrack = track
         currentTime = 0
+        previousProgressTime = 0
         duration = track.duration
         player.replaceCurrentItem(with: AVPlayerItem(url: url))
         player.playImmediately(atRate: playbackRate)
