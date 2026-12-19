@@ -35,6 +35,11 @@ struct MiMusicApp: App {
             }
             .tint(.white)
             .preferredColorScheme(.dark)
+            .overlay(alignment: .topTrailing) {
+                TelegramBanner()
+                    .padding(.top, 8)
+                    .padding(.trailing, 16)
+            }
             .overlay(alignment: .bottom) {
                 if let track = player.currentTrack, !isMiniPlayerHidden {
                     MiniPlayer(
@@ -1350,5 +1355,34 @@ private struct PlaceholderView: View {
             Text(title).font(.headline)
             Text(subtitle).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }.padding(32)
+    }
+}
+
+private struct TelegramBanner: View {
+    private let channelURL = URL(string: "https://t.me/MiFMusic")
+
+    var body: some View {
+        if let channelURL {
+            Link(destination: channelURL) {
+                HStack(spacing: 7) {
+                    Image(systemName: "paperplane.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                    Text("@MiFMusic")
+                        .font(.system(size: 13, weight: .semibold))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay {
+                    Capsule()
+                        .strokeBorder(.white.opacity(0.14), lineWidth: 1)
+                }
+                .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Открыть Telegram-канал MiMusic")
+        }
     }
 }
