@@ -1612,9 +1612,8 @@ private struct NowPlayingView: View {
                                     .font(.subheadline)
                                     .lineLimit(1)
                                     .foregroundStyle(.white.opacity(0.58))
-                                if let album = Optional(visibleTrack.album),
-                                   !album.isEmpty, album != "Unknown Album" {
-                                    Text(album)
+                                if !visibleTrack.album.isEmpty, visibleTrack.album != "Unknown Album" {
+                                    Text(visibleTrack.album)
                                         .font(.caption)
                                         .lineLimit(1)
                                         .foregroundStyle(.white.opacity(0.38))
