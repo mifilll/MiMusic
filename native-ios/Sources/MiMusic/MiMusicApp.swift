@@ -13,11 +13,12 @@ struct MiMusicApp: App {
     @State private var showingNowPlaying = false
     @State private var presentedTrack: Track?
     @State private var isMiniPlayerHidden = false
+    @State private var selectedTab = 0
 
     var body: some Scene {
         WindowGroup {
             ZStack(alignment: .bottom) {
-            TabView {
+            TabView(selection: $selectedTab) {
                 LibraryView(library: library, player: player, showingImporter: $showingImporter)
                     .tabItem { Label("Медиатека", systemImage: "music.note.list") }
                     .tag(0)
@@ -71,6 +72,10 @@ struct MiMusicApp: App {
                 if player.currentTrack != nil {
                     isMiniPlayerHidden = false
                 }
+                WidgetSync.update(player: player, library: library)
+            }
+            .onChange(of: library.favoriteTracks.map(\.id)) { _ in
+                WidgetSync.update(player: player, library: library)
             }
             .onChange(of: scenePhase) { phase in
                 if phase != .active {
@@ -81,6 +86,7 @@ struct MiMusicApp: App {
                 if !isPlaying {
                     library.flushListeningStats()
                 }
+                WidgetSync.update(player: player, library: library)
             }
             .sheet(isPresented: $showingNowPlaying, onDismiss: {
                 presentedTrack = nil
@@ -102,6 +108,21 @@ struct MiMusicApp: App {
                 player.onArtworkRequested = { track in
                     guard let url = library.artworkURL(for: track) else { return nil }
                     return UIImage(contentsOfFile: url.path)
+                }
+                WidgetSync.update(player: player, library: library)
+            }
+            .onOpenURL { url in
+                guard url.scheme == "mimusic" else { return }
+                switch url.host {
+                case "now-playing":
+                    if let track = player.currentTrack {
+                        presentedTrack = track
+                        showingNowPlaying = true
+                    }
+                case "favorites":
+                    selectedTab = 1
+                default:
+                    break
                 }
             }
             .fileImporter(isPresented: $showingImporter,
