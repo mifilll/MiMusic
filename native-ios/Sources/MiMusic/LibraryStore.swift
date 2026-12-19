@@ -24,6 +24,7 @@ final class LibraryStore: ObservableObject {
     @Published private(set) var recentTracks: [Track] = []
     @Published private(set) var artistProfiles: [String: ArtistProfile] = [:]
     @Published private(set) var isLoading = true
+    @Published private(set) var totalListeningSeconds: TimeInterval = UserDefaults.standard.double(forKey: "MiMusic.totalListeningSeconds")
 
     private let audioDirectory: URL
     private let artworkDirectory: URL
@@ -104,6 +105,15 @@ final class LibraryStore: ObservableObject {
             self.playlists = loaded.playlists
             self.recentTrackIDs = loaded.recentIDs
             self.artistProfiles = loaded.profiles
+            if self.totalListeningSeconds == 0 {
+                // Older builds stored listening time per artist. Use the largest profile as a
+                // conservative one-time migration instead of double-counting collaborations.
+                let legacyTotal = loaded.profiles.values.map(\.listenedSeconds).max() ?? 0
+                if legacyTotal > 0 {
+                    self.totalListeningSeconds = legacyTotal
+                    UserDefaults.standard.set(legacyTotal, forKey: "MiMusic.totalListeningSeconds")
+                }
+            }
             self.refreshRecentTracks()
             self.updateFilteredTracks()
             self.isLoading = false
@@ -479,12 +489,14 @@ final class LibraryStore: ObservableObject {
     }
 
     func flushListeningStats() {
-        guard !pendingListeningByArtist.isEmpty else { return }
+        guard pendingListeningSeconds > 0 else { return }
         for (key, seconds) in pendingListeningByArtist {
             var profile = artistProfiles[key] ?? ArtistProfile()
             profile.listenedSeconds += seconds
             artistProfiles[key] = profile
         }
+        totalListeningSeconds += pendingListeningSeconds
+        UserDefaults.standard.set(totalListeningSeconds, forKey: "MiMusic.totalListeningSeconds")
         pendingListeningByArtist.removeAll(keepingCapacity: true)
         pendingListeningSeconds = 0
         saveArtistProfiles()
