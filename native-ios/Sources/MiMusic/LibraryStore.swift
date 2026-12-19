@@ -560,7 +560,7 @@ private enum ZIPStoreArchive {
             let checksum = crc32(payload)
             let offset = output.count
             output.appendLE(UInt32(0x04034b50)); output.appendLE(UInt16(20))
-            output.appendLE(UInt16(0)); output.appendLE(UInt16(0))
+            output.appendLE(UInt16(0x0800)); output.appendLE(UInt16(0))
             output.appendLE(UInt16(0)); output.appendLE(UInt16(0))
             output.appendLE(checksum); output.appendLE(UInt32(payload.count))
             output.appendLE(UInt32(payload.count)); output.appendLE(UInt16(name.count))
