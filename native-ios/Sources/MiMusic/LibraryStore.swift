@@ -29,6 +29,7 @@ final class LibraryStore: ObservableObject {
     private let recentURL: URL
     private let artistProfilesURL: URL
     private let artistArtworkDirectory: URL
+    private let persistenceQueue = DispatchQueue(label: "MiMusic.LibraryPersistence", qos: .utility)
     private var recentTrackIDs: [UUID] = []
     private var trackLookup: [UUID: Track] = [:]
     private var trackIndexLookup: [UUID: Int] = [:]
@@ -332,8 +333,12 @@ final class LibraryStore: ObservableObject {
     }
 
     private func saveArtistProfiles() {
-        guard let data = try? JSONEncoder().encode(artistProfiles) else { return }
-        try? data.write(to: artistProfilesURL, options: .atomic)
+        let profiles = artistProfiles
+        let destination = artistProfilesURL
+        persistenceQueue.async {
+            guard let data = try? JSONEncoder().encode(profiles) else { return }
+            try? data.write(to: destination, options: .atomic)
+        }
     }
 
     private func refreshRecentTracks() {
@@ -341,8 +346,12 @@ final class LibraryStore: ObservableObject {
     }
 
     private func saveRecentTracks() {
-        guard let data = try? JSONEncoder().encode(recentTrackIDs) else { return }
-        try? data.write(to: recentURL, options: .atomic)
+        let trackIDs = recentTrackIDs
+        let destination = recentURL
+        persistenceQueue.async {
+            guard let data = try? JSONEncoder().encode(trackIDs) else { return }
+            try? data.write(to: destination, options: .atomic)
+        }
     }
 
     func updateArtwork(for track: Track, imageData: Data?) {
@@ -581,13 +590,21 @@ final class LibraryStore: ObservableObject {
     }
 
     private func save() {
-        guard let data = try? JSONEncoder().encode(tracks) else { return }
-        try? data.write(to: manifestURL, options: .atomic)
+        let libraryTracks = tracks
+        let destination = manifestURL
+        persistenceQueue.async {
+            guard let data = try? JSONEncoder().encode(libraryTracks) else { return }
+            try? data.write(to: destination, options: .atomic)
+        }
     }
 
     private func savePlaylists() {
-        guard let data = try? JSONEncoder().encode(playlists) else { return }
-        try? data.write(to: playlistsURL, options: .atomic)
+        let libraryPlaylists = playlists
+        let destination = playlistsURL
+        persistenceQueue.async {
+            guard let data = try? JSONEncoder().encode(libraryPlaylists) else { return }
+            try? data.write(to: destination, options: .atomic)
+        }
     }
 }
 
