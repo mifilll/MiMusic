@@ -143,6 +143,18 @@ final class LibraryStore: ObservableObject {
         try? data.write(to: recentURL, options: .atomic)
     }
 
+    func updateMetadata(for track: Track, title: String, artist: String, album: String) {
+        guard let index = tracks.firstIndex(where: { $0.id == track.id }) else { return }
+        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanArtist = artist.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanAlbum = album.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanTitle.isEmpty else { return }
+        tracks[index].title = cleanTitle
+        tracks[index].artist = cleanArtist.isEmpty ? "Unknown Artist" : cleanArtist
+        tracks[index].album = cleanAlbum.isEmpty ? "Unknown Album" : cleanAlbum
+        save()
+    }
+
     func toggleFavorite(_ track: Track) {
         guard let index = tracks.firstIndex(where: { $0.id == track.id }) else { return }
         tracks[index].isFavorite.toggle()
