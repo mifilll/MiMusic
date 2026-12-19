@@ -54,27 +54,11 @@ final class PlayerEngine: ObservableObject {
             forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),
             queue: .main
         ) { [weak self] time in
-            Task { @MainActor in
-                guard let self else { return }
-                let newTime = time.seconds.isFinite ? max(0, time.seconds) : 0
-                if self.isPlaying, let previous = self.previousProgressTime {
-                    let delta = newTime - previous
-                    if delta > 0, delta <= 2.5, let track = self.currentTrack {
-                        self.onListeningTime?(track, delta)
-                    }
-                }
-                self.previousProgressTime = newTime
-                if !self.isSeekingInteractively {
-                    self.currentTime = newTime
-                }
-                if let itemDuration = self.player.currentItem?.duration.seconds,
-                   itemDuration.isFinite && itemDuration > 0 {
-                    self.duration = itemDuration
-                }
-                if abs(newTime - self.lastNowPlayingInfoUpdate) >= 1.0 {
-                    self.lastNowPlayingInfoUpdate = newTime
-                    self.updatePlaybackState()
-                }
+            // The observer is explicitly delivered on the main queue, which is
+            // the MainActor executor. Update synchronously instead of enqueueing
+            // a new Task four times per second.
+            MainActor.assumeIsolated {
+                self?.handlePeriodicTimeUpdate(time)
             }
         }
         NotificationCenter.default.addObserver(
@@ -86,6 +70,28 @@ final class PlayerEngine: ObservableObject {
     deinit {
         if let timeObserver { player.removeTimeObserver(timeObserver) }
         NotificationCenter.default.removeObserver(self)
+    }
+
+    private func handlePeriodicTimeUpdate(_ time: CMTime) {
+        let newTime = time.seconds.isFinite ? max(0, time.seconds) : 0
+        if isPlaying, let previous = previousProgressTime {
+            let delta = newTime - previous
+            if delta > 0, delta <= 2.5, let track = currentTrack {
+                onListeningTime?(track, delta)
+            }
+        }
+        previousProgressTime = newTime
+        if !isSeekingInteractively {
+            currentTime = newTime
+        }
+        if let itemDuration = player.currentItem?.duration.seconds,
+           itemDuration.isFinite && itemDuration > 0 {
+            duration = itemDuration
+        }
+        if abs(newTime - lastNowPlayingInfoUpdate) >= 1.0 {
+            lastNowPlayingInfoUpdate = newTime
+            updatePlaybackState()
+        }
     }
 
     func play(_ tracks: [Track], startingAt index: Int = 0, fileURL: @escaping (Track) -> URL?) {
