@@ -45,9 +45,7 @@ struct MiMusicFavoritesWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: MiMusicWidgetProvider()) { entry in
             FavoritesWidgetView(snapshot: entry.snapshot)
-                .containerBackground(for: .widget) {
-                    Color(red: 0.025, green: 0.027, blue: 0.038)
-                }
+                .background(Color(red: 0.025, green: 0.027, blue: 0.038))
         }
         .configurationDisplayName("Избранное MiMusic")
         .description("Быстрый доступ к любимым трекам.")
