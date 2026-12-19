@@ -653,6 +653,11 @@ final class LibraryStore: ObservableObject {
                     FileManager.default.fileExists(atPath: audioFolder.appendingPathComponent($0.fileName).path)
                 }
                 let availableIDs = Set(validTracks.map(\.id))
+                let validPlaylists = decodedPlaylists.map { playlist in
+                    var restoredPlaylist = playlist
+                    restoredPlaylist.trackIDs = playlist.trackIDs.filter { availableIDs.contains($0) }
+                    return restoredPlaylist
+                }
                 let recentIDs = (entries["metadata/recent.json"].flatMap {
                     try? JSONDecoder().decode([UUID].self, from: $0)
                 } ?? []).filter { availableIDs.contains($0) }
@@ -660,7 +665,7 @@ final class LibraryStore: ObservableObject {
                     try? JSONDecoder().decode([String: ArtistProfile].self, from: $0)
                 } ?? [:]
 
-                return (validTracks, decodedPlaylists, recentIDs, profiles, restoredFiles)
+                return (validTracks, validPlaylists, recentIDs, profiles, restoredFiles)
             }.value
 
             guard let restored else {
