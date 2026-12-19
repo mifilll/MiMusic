@@ -1,13 +1,35 @@
 # MiMusic 2.0 — native iOS
 
-Native Swift source now committed under `Sources/MiMusic`.
+Отдельное нативное приложение для iPhone на SwiftUI. Исходная веб-версия в корне репозитория не изменяется.
 
-Implemented in this first repository increment:
-- SwiftUI library and Now Playing screens.
-- Local audio import from Files and persistent JSON library manifest.
-- AVPlayer playback, seeking, playback-rate selection and lock-screen remote commands.
-- No DJ crossfade / transition mix.
+## Уже реализовано
 
-**Build status:** not yet Xcode-compiled or device-tested. This is an initial source increment, not a finished or installable iPhone app. The existing web application at the repository root is unchanged.
+- Медиатека с локальным импортом аудиофайлов из Files.
+- Копирование аудио в хранилище приложения и базовое извлечение метаданных.
+- Избранное, недавно прослушанные треки и плейлисты.
+- AVPlayer: воспроизведение, пауза, перемотка, предыдущий/следующий трек, скорость.
+- Фоновая аудиосессия и команды управления с экрана блокировки / гарнитуры.
+- Мини-плеер и экран «Сейчас играет».
+- JSON-экспорт/импорт метаданных и плейлистов.
 
-Next: validate with Xcode, add embedded artwork and full metadata parsing, playlists and themes, then run simulator and physical-device tests.
+## Проверка сборки
+
+GitHub Actions успешно выполняет:
+- core model tests;
+- сборку приложения для iOS Simulator;
+- установку и запуск в iOS Simulator;
+- создание скриншота запуска.
+
+Это подтверждает компиляцию и запуск интерфейса, но не означает, что все сценарии воспроизведения и импорта уже протестированы на реальных аудиофайлах или физическом iPhone.
+
+## Что ещё предстоит
+
+Нативная версия пока не повторяет весь функционал веб-приложения. В частности, предстоят обложки, разделы исполнителей и альбомов, расширенное редактирование треков и плейлистов, очередь, shuffle/repeat, полноценная ZIP-резервная копия, темы и дополнительные настройки плеера.
+
+Подробная карта соответствия и порядок работ: [FEATURE-PARITY.md](FEATURE-PARITY.md).
+
+## Принципиальные решения
+
+- Обычные переходы между треками; DJ crossfade, beat matching и автоматическое микширование не переносим.
+- Сначала функциональная полнота и проверка сценариев, затем отдельный этап визуального дизайна и анимаций.
+- Ветка разработки остаётся отдельной; не сливать в `main`, пока приложение не станет пригодным к повседневному использованию.
