@@ -299,7 +299,7 @@ private struct ArtistDetailView: View {
                 }
             }
         }
-        .onChange(of: selectedArtistPhoto) { _, item in
+        .onChange(of: selectedArtistPhoto) { item in
             Task {
                 guard let data = try? await item?.loadTransferable(type: Data.self) else { return }
                 library.updateArtistArtwork(for: artist, imageData: data)
