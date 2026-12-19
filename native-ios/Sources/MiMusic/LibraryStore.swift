@@ -658,7 +658,7 @@ private extension JSONEncoder {
     }
 }
 
-struct ArtistProfile: Codable, Hashable {
+struct ArtistProfile: Codable, Hashable, Sendable {
     var playCount: Int = 0
     var listenedSeconds: TimeInterval = 0
     var artworkFileName: String? = nil
