@@ -30,7 +30,15 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build/DerivedData \
             CODE_SIGNING_ALLOWED=NO build
+      - name: Upload simulator app
+        uses: actions/upload-artifact@v4
+        with:
+          name: MiMusic-iOS-Simulator
+          path: build/DerivedData/Build/Products/Debug-iphonesimulator/MiMusic.app
+          if-no-files-found: error
+
       - name: Boot simulator and launch MiMusic
+        timeout-minutes: 5
         run: |
           DEVICE_ID=$(xcrun simctl list devices available | grep -m1 -E 'iPhone .*\([0-9A-F-]{36}\)' | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
           if [ -z "$DEVICE_ID" ]; then
@@ -45,12 +53,6 @@ jobs:
           mkdir -p build/smoke-test
           sleep 3
           xcrun simctl io "$DEVICE_ID" screenshot build/smoke-test/mimusic-launch.png
-      - name: Upload simulator app
-        uses: actions/upload-artifact@v4
-        with:
-          name: MiMusic-iOS-Simulator
-          path: build/DerivedData/Build/Products/Debug-iphonesimulator/MiMusic.app
-          if-no-files-found: error
       - name: Upload launch screenshot
         uses: actions/upload-artifact@v4
         with:
