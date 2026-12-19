@@ -237,7 +237,7 @@ final class LibraryStore: ObservableObject {
     }
 
     func recordPlayback(_ track: Track) {
-        guard tracks.contains(where: { $0.id == track.id }) else { return }
+        guard trackLookup[track.id] != nil else { return }
         for artist in artistNames(for: track) {
             var profile = artistProfiles[artistProfileKey(artist)] ?? ArtistProfile()
             profile.playCount += 1
@@ -289,7 +289,7 @@ final class LibraryStore: ObservableObject {
 
     func recordListening(_ track: Track, seconds: TimeInterval) {
         guard seconds.isFinite, seconds > 0, seconds <= 2.5,
-              tracks.contains(where: { $0.id == track.id }) else { return }
+              trackLookup[track.id] != nil else { return }
         let artists = artistNames(for: track)
         guard !artists.isEmpty else { return }
         for artist in artists {
