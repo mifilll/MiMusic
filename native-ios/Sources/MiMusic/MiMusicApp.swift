@@ -182,7 +182,7 @@ private struct LibraryView: View {
                                          isCurrent: player.currentTrack?.id == track.id,
                                          artworkURL: library.artworkURL(for: track),
                                          play: { play(library.filteredTracks, at: library.filteredTracks.firstIndex(of: track) ?? 0) },
-                                         favorite: { library.toggleFavorite(track) })
+                                         favorite: { library.toggleFavorite(track) }).equatable()
                                 .swipeActions(edge: .trailing) {
                                     Button(role: .destructive) { library.delete(track) } label: {
                                         Label("Удалить", systemImage: "trash")
@@ -325,7 +325,7 @@ private struct ArtistDetailView: View {
                         artworkURL: library.artworkURL(for: track),
                         play: { player.play(artistTracks, startingAt: index, fileURL: library.fileURL) },
                         favorite: { library.toggleFavorite(track) }
-                    )
+                    ).equatable()
                 }
             }
         }
@@ -412,7 +412,7 @@ private struct AlbumDetailView: View {
                         artworkURL: library.artworkURL(for: track),
                         play: { player.play(albumTracks, startingAt: index, fileURL: library.fileURL) },
                         favorite: { library.toggleFavorite(track) }
-                    )
+                    ).equatable()
                 }
             }
         }
@@ -483,7 +483,12 @@ private struct EmptyLibraryView: View {
     }
 }
 
-private struct TrackRow: View {
+private struct TrackRow: View, Equatable {
+    static func == (lhs: TrackRow, rhs: TrackRow) -> Bool {
+        lhs.track == rhs.track &&
+        lhs.isCurrent == rhs.isCurrent &&
+        lhs.artworkURL == rhs.artworkURL
+    }
     let track: Track
     let isCurrent: Bool
     var artworkURL: URL? = nil
@@ -529,7 +534,7 @@ private struct FavoritesView: View {
                     List(library.favoriteTracks) { track in
                         TrackRow(track: track, isCurrent: player.currentTrack?.id == track.id, artworkURL: library.artworkURL(for: track),
                                  play: { player.play(library.favoriteTracks, startingAt: library.favoriteTracks.firstIndex(of: track) ?? 0, fileURL: library.fileURL) },
-                                 favorite: { library.toggleFavorite(track) })
+                                 favorite: { library.toggleFavorite(track) }).equatable()
                     }.listStyle(.insetGrouped)
                 }
             }.navigationTitle("Избранное")
@@ -551,7 +556,7 @@ private struct RecentView: View {
                         TrackRow(track: track, isCurrent: player.currentTrack?.id == track.id,
                                  artworkURL: library.artworkURL(for: track),
                                  play: { player.play(library.recentTracks, startingAt: library.recentTracks.firstIndex(of: track) ?? 0, fileURL: library.fileURL) },
-                                 favorite: { library.toggleFavorite(track) })
+                                 favorite: { library.toggleFavorite(track) }).equatable()
                     }.listStyle(.insetGrouped)
                 }
             }.navigationTitle("Недавно прослушано")
@@ -623,7 +628,7 @@ private struct PlaylistDetailView: View {
             ForEach(items) { track in
                 TrackRow(track: track, isCurrent: player.currentTrack?.id == track.id,
                          play: { player.play(items, startingAt: items.firstIndex(of: track) ?? 0, fileURL: library.fileURL) },
-                         favorite: { library.toggleFavorite(track) })
+                         favorite: { library.toggleFavorite(track) }).equatable()
                 .swipeActions {
                     Button(role: .destructive) { library.remove(track, from: playlist) } label: {
                         Label("Убрать", systemImage: "minus")
