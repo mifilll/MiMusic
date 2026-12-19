@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 
 @main
 struct MiMusicApp: App {
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var library = LibraryStore()
     @StateObject private var player = PlayerEngine()
     @State private var showingImporter = false
@@ -55,6 +56,11 @@ struct MiMusicApp: App {
             .animation(.easeOut(duration: 0.16), value: isMiniPlayerHidden)
             .onChange(of: player.currentTrack?.id) { _ in
                 isMiniPlayerHidden = false
+            }
+            .onChange(of: scenePhase) { phase in
+                if phase != .active {
+                    library.flushListeningStats()
+                }
             }
             .sheet(isPresented: $showingNowPlaying) {
                 NowPlayingView(player: player, progress: player.progress, library: library)
