@@ -14,6 +14,7 @@ final class LibraryStore: ObservableObject {
 
     private let audioDirectory: URL
     private let artworkDirectory: URL
+    private let playlistArtworkDirectory: URL
     private let manifestURL: URL
     private let playlistsURL: URL
     private let recentURL: URL
@@ -26,11 +27,13 @@ final class LibraryStore: ObservableObject {
         )) ?? FileManager.default.temporaryDirectory
         audioDirectory = support.appendingPathComponent("Audio", isDirectory: true)
         artworkDirectory = support.appendingPathComponent("Artwork", isDirectory: true)
+        playlistArtworkDirectory = support.appendingPathComponent("PlaylistArtwork", isDirectory: true)
         manifestURL = support.appendingPathComponent("library.json")
         playlistsURL = support.appendingPathComponent("playlists.json")
         recentURL = support.appendingPathComponent("recently-played.json")
         try? FileManager.default.createDirectory(at: audioDirectory, withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(at: artworkDirectory, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: playlistArtworkDirectory, withIntermediateDirectories: true)
         load()
     }
 
@@ -77,6 +80,39 @@ final class LibraryStore: ObservableObject {
         return value.components(separatedBy: CharacterSet(charactersIn: ",;"))
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty && $0 != "Unknown Artist" }
+    }
+
+    func playlistArtworkURL(for playlist: MusicPlaylist) -> URL? {
+        guard let name = playlist.artworkFileName else { return nil }
+        let url = playlistArtworkDirectory.appendingPathComponent(name)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    func updatePlaylist(_ playlist: MusicPlaylist, name: String, author: String, artworkData: Data? = nil, clearArtwork: Bool = false) {
+        guard let index = playlists.firstIndex(where: { $0.id == playlist.id }) else { return }
+        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanName.isEmpty else { return }
+        playlists[index].name = cleanName
+        let cleanAuthor = author.trimmingCharacters(in: .whitespacesAndNewlines)
+        playlists[index].author = cleanAuthor.isEmpty ? nil : cleanAuthor
+
+        if let artworkData {
+            let fileName = "\(playlist.id.uuidString).jpg"
+            let destination = playlistArtworkDirectory.appendingPathComponent(fileName)
+            do {
+                try artworkData.write(to: destination, options: .atomic)
+                playlists[index].artworkFileName = fileName
+            } catch {
+                print("Playlist artwork save failed for \(playlist.id): \(error)")
+                return
+            }
+        } else if clearArtwork {
+            if let oldArtwork = playlistArtworkURL(for: playlists[index]) {
+                try? FileManager.default.removeItem(at: oldArtwork)
+            }
+            playlists[index].artworkFileName = nil
+        }
+        savePlaylists()
     }
 
     func tracks(in playlist: MusicPlaylist) -> [Track] {
