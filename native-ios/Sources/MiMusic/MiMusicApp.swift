@@ -394,14 +394,30 @@ private struct LibraryView: View {
                         .foregroundStyle(.white)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { showingImporter = true } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 15, weight: .semibold))
+                    Menu {
+                        Button {
+                            showingImporter = true
+                        } label: {
+                            Label("Импортировать музыку", systemImage: "plus")
+                        }
+                        NavigationLink {
+                            ArtistBrowserView(library: library, player: player)
+                        } label: {
+                            Label("Артисты и статистика", systemImage: "music.mic")
+                        }
+                        NavigationLink {
+                            AlbumBrowserView(library: library, player: player)
+                        } label: {
+                            Label("Альбомы", systemImage: "square.stack")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(.white)
                             .frame(width: 36, height: 36)
                             .background(.white.opacity(0.09), in: Circle())
                     }
-                    .accessibilityLabel("Импортировать музыку")
+                    .accessibilityLabel("Дополнительные действия медиатеки")
                 }
             }
             .sheet(item: $editingTrack) { track in
