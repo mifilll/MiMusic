@@ -6,25 +6,51 @@ struct MiMusicApp: App {
     @StateObject private var library = LibraryStore()
     @StateObject private var player = PlayerEngine()
     @State private var showingImporter = false
+    @State private var selectedTab = 0
 
     var body: some Scene {
         WindowGroup {
-            TabView {
+            TabView(selection: $selectedTab) {
                 LibraryView(library: library, player: player, showingImporter: $showingImporter)
                     .tabItem { Label("Медиатека", systemImage: "music.note.list") }
+                    .tag(0)
                 FavoritesView(library: library, player: player)
                     .tabItem { Label("Избранное", systemImage: "heart") }
+                    .tag(1)
                 RecentView(library: library, player: player)
                     .tabItem { Label("Недавно", systemImage: "clock") }
+                    .tag(2)
                 PlaylistsView(library: library, player: player)
                     .tabItem { Label("Плейлисты", systemImage: "square.stack") }
+                    .tag(3)
                 NowPlayingView(player: player)
                     .tabItem { Label("Сейчас", systemImage: "waveform") }
+                    .tag(4)
                 SettingsView(library: library)
                     .tabItem { Label("Настройки", systemImage: "slider.horizontal.3") }
+                    .tag(5)
             }
             .tint(.white)
             .preferredColorScheme(.dark)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if let track = player.currentTrack {
+                    MiniPlayer(
+                        track: track,
+                        isPlaying: player.isPlaying,
+                        currentTime: player.currentTime,
+                        duration: player.duration,
+                        togglePlayback: { player.togglePlayback() },
+                        next: { player.next() },
+                        open: { selectedTab = 4 }
+                    )
+                    .padding(.horizontal, 12)
+                    .padding(.top, 8)
+                    .padding(.bottom, 6)
+                    .background(.black.opacity(0.82))
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(.easeInOut(duration: 0.2), value: player.currentTrack?.id)
             .onAppear { player.onTrackStarted = { library.recordPlayback($0) } }
             .fileImporter(isPresented: $showingImporter,
                           allowedContentTypes: [.audio, .mp3, .mpeg4Audio],
@@ -283,51 +309,300 @@ private struct PlaylistDetailView: View {
     }
 }
 
+private struct MiniPlayer: View {
+    let track: Track
+    let isPlaying: Bool
+    let currentTime: TimeInterval
+    let duration: TimeInterval
+    var togglePlayback: () -> Void
+    var next: () -> Void
+    var open: () -> Void
+
+    private var progress: CGFloat {
+        guard duration.isFinite, duration > 0 else { return 0 }
+        return CGFloat(min(max(currentTime / duration, 0), 1))
+    }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 11) {
+                Button(action: open) {
+                    HStack(spacing: 11) {
+                        MiniArtwork()
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(track.title)
+                                .font(.subheadline.weight(.semibold))
+                                .lineLimit(1)
+                                .foregroundStyle(.primary)
+                            Text(track.artist)
+                                .font(.caption)
+                                .lineLimit(1)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Открыть плеер")
+
+                Button(action: togglePlayback) {
+                    Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 17, weight: .semibold))
+                        .frame(width: 38, height: 38)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isPlaying ? "Пауза" : "Продолжить")
+
+                Button(action: next) {
+                    Image(systemName: "forward.end.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .frame(width: 30, height: 38)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Следующий трек")
+            }
+
+            GeometryReader { geometry in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.12))
+                    Capsule().fill(.white.opacity(0.86))
+                        .frame(width: geometry.size.width * progress)
+                }
+            }
+            .frame(height: 2)
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 9)
+        .padding(.bottom, 8)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(.white.opacity(0.10), lineWidth: 1)
+        }
+        .shadow(color: .black.opacity(0.28), radius: 14, y: 5)
+    }
+}
+
+private struct MiniArtwork: View {
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [Color(red: 0.34, green: 0.38, blue: 0.50),
+                                 Color(red: 0.12, green: 0.14, blue: 0.22)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+            Image(systemName: "waveform")
+                .font(.system(size: 19, weight: .medium))
+                .foregroundStyle(.white.opacity(0.92))
+        }
+        .frame(width: 44, height: 44)
+    }
+}
+
 private struct NowPlayingView: View {
     @ObservedObject var player: PlayerEngine
+
     var body: some View {
         NavigationStack {
-            VStack(spacing: 25) {
-                Spacer()
-                ZStack {
-                    RoundedRectangle(cornerRadius: 30).fill(
-                        LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.035)],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing)
-                    )
-                    Image(systemName: "waveform").font(.system(size: 88, weight: .light))
-                        .foregroundStyle(.white.opacity(0.9))
-                }.aspectRatio(1, contentMode: .fit).padding(.horizontal, 28)
-                VStack(spacing: 7) {
-                    Text(player.currentTrack?.title ?? "Ничего не играет")
-                        .font(.title2.bold()).lineLimit(1)
-                    Text(player.currentTrack?.artist ?? "Выбери трек в медиатеке")
-                        .foregroundStyle(.secondary).lineLimit(1)
-                }
-                VStack(spacing: 6) {
-                    Slider(value: Binding(get: { player.currentTime }, set: { player.seek(to: $0) }),
-                           in: 0...max(player.duration, 1))
-                    HStack {
-                        Text(timeString(player.currentTime))
-                        Spacer()
-                        Text("-" + timeString(max(0, player.duration - player.currentTime)))
-                    }.font(.caption2).foregroundStyle(.secondary).monospacedDigit()
-                }.padding(.horizontal, 28)
-                HStack(spacing: 46) {
-                    Button { player.previous() } label: { Image(systemName: "backward.end.fill").font(.title2) }
-                    Button { player.togglePlayback() } label: {
-                        Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 27, weight: .bold)).foregroundStyle(.black)
-                            .frame(width: 72, height: 72).background(.white, in: Circle())
+            ZStack {
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.13, green: 0.15, blue: 0.21),
+                        Color(red: 0.055, green: 0.06, blue: 0.085),
+                        .black
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .ignoresSafeArea()
+
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 25) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("MIMUSIC PLAYER")
+                                    .font(.caption2.weight(.bold))
+                                    .tracking(2.2)
+                                    .foregroundStyle(.white.opacity(0.48))
+                                Text("Сейчас играет")
+                                    .font(.title2.bold())
+                                    .foregroundStyle(.white)
+                            }
+                            Spacer()
+                            Image(systemName: "airplayaudio")
+                                .font(.title3)
+                                .foregroundStyle(.white.opacity(0.65))
+                                .padding(12)
+                                .background(.white.opacity(0.07), in: Circle())
+                        }
+                        .padding(.horizontal, 24)
+                        .padding(.top, 18)
+
+                        AlbumArtwork(track: player.currentTrack)
+                            .frame(maxWidth: 350)
+                            .aspectRatio(1, contentMode: .fit)
+                            .padding(.horizontal, 24)
+                            .frame(maxWidth: .infinity)
+
+                        VStack(spacing: 7) {
+                            Text(player.currentTrack?.title ?? "Выбери трек")
+                                .font(.title2.weight(.bold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                                .foregroundStyle(.white)
+                            Text(player.currentTrack?.artist ?? "Твоя музыка будет здесь")
+                                .font(.subheadline)
+                                .lineLimit(1)
+                                .foregroundStyle(.white.opacity(0.62))
+                            if let album = player.currentTrack?.album,
+                               !album.isEmpty, album != "Unknown Album" {
+                                Text(album.uppercased())
+                                    .font(.caption2.weight(.medium))
+                                    .tracking(1.3)
+                                    .lineLimit(1)
+                                    .foregroundStyle(.white.opacity(0.38))
+                                    .padding(.top, 2)
+                            }
+                        }
+                        .padding(.horizontal, 28)
+
+                        VStack(spacing: 7) {
+                            Slider(
+                                value: Binding(
+                                    get: { player.currentTime },
+                                    set: { player.seek(to: $0) }
+                                ),
+                                in: 0...max(player.duration, 1)
+                            )
+                            .tint(.white)
+                            .disabled(player.currentTrack == nil)
+
+                            HStack {
+                                Text(timeString(player.currentTime))
+                                Spacer()
+                                Text("-" + timeString(max(0, player.duration - player.currentTime)))
+                            }
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.white.opacity(0.48))
+                        }
+                        .padding(.horizontal, 28)
+
+                        HStack(spacing: 48) {
+                            Button { player.previous() } label: {
+                                Image(systemName: "backward.end.fill")
+                                    .font(.system(size: 23, weight: .medium))
+                                    .foregroundStyle(.white.opacity(0.88))
+                                    .frame(width: 42, height: 54)
+                            }
+                            .disabled(player.currentTrack == nil)
+
+                            Button { player.togglePlayback() } label: {
+                                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                                    .font(.system(size: 27, weight: .bold))
+                                    .foregroundStyle(.black)
+                                    .offset(x: player.isPlaying ? 0 : 2)
+                                    .frame(width: 74, height: 74)
+                                    .background(.white, in: Circle())
+                                    .shadow(color: .white.opacity(0.16), radius: 18)
+                            }
+                            .disabled(player.currentTrack == nil)
+
+                            Button { player.next() } label: {
+                                Image(systemName: "forward.end.fill")
+                                    .font(.system(size: 23, weight: .medium))
+                                    .foregroundStyle(.white.opacity(0.88))
+                                    .frame(width: 42, height: 54)
+                            }
+                            .disabled(player.currentTrack == nil)
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.top, 2)
+
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                Text("СКОРОСТЬ ВОСПРОИЗВЕДЕНИЯ")
+                                    .font(.caption2.weight(.bold))
+                                    .tracking(1.2)
+                                    .foregroundStyle(.white.opacity(0.42))
+                                Spacer()
+                                Text(String(format: "%.2g×", player.playbackRate))
+                                    .font(.caption.weight(.semibold).monospacedDigit())
+                                    .foregroundStyle(.white.opacity(0.8))
+                            }
+                            Picker("Скорость", selection: $player.playbackRate) {
+                                Text("0.75×").tag(Float(0.75))
+                                Text("1×").tag(Float(1))
+                                Text("1.25×").tag(Float(1.25))
+                                Text("1.5×").tag(Float(1.5))
+                                Text("2×").tag(Float(2))
+                            }
+                            .pickerStyle(.segmented)
+                            .tint(.white)
+                        }
+                        .padding(.horizontal, 28)
+                        .padding(.top, 3)
+                        .padding(.bottom, 24)
                     }
-                    Button { player.next() } label: { Image(systemName: "forward.end.fill").font(.title2) }
-                }.buttonStyle(.plain)
-                Picker("Скорость", selection: $player.playbackRate) {
-                    Text("0.75×").tag(Float(0.75)); Text("1×").tag(Float(1))
-                    Text("1.25×").tag(Float(1.25)); Text("1.5×").tag(Float(1.5)); Text("2×").tag(Float(2))
-                }.pickerStyle(.segmented).padding(.horizontal, 28)
-                Spacer()
-            }.padding(.vertical, 24).navigationTitle("Сейчас играет").navigationBarTitleDisplayMode(.inline)
+                    .frame(maxWidth: 520)
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .toolbar(.hidden, for: .navigationBar)
         }
+    }
+}
+
+private struct AlbumArtwork: View {
+    let track: Track?
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 32, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.34, green: 0.38, blue: 0.52),
+                            Color(red: 0.16, green: 0.19, blue: 0.29),
+                            Color(red: 0.09, green: 0.10, blue: 0.17)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+
+            Circle()
+                .stroke(.white.opacity(0.12), lineWidth: 1)
+                .padding(24)
+            Circle()
+                .stroke(.white.opacity(0.09), lineWidth: 1)
+                .padding(52)
+            Circle()
+                .fill(.white.opacity(0.035))
+                .padding(80)
+
+            VStack(spacing: 15) {
+                Image(systemName: track == nil ? "music.note" : "waveform")
+                    .font(.system(size: 76, weight: .ultraLight))
+                    .foregroundStyle(.white.opacity(0.92))
+                Text(track == nil ? "YOUR LIBRARY" : "NOW PLAYING")
+                    .font(.caption2.weight(.bold))
+                    .tracking(3)
+                    .foregroundStyle(.white.opacity(0.52))
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 32, style: .continuous)
+                .stroke(.white.opacity(0.12), lineWidth: 1)
+        }
+        .shadow(color: .black.opacity(0.38), radius: 24, y: 14)
     }
 }
 
