@@ -544,15 +544,15 @@ final class LibraryStore: ObservableObject {
                 for file in urls {
                     guard (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
                           let data = try? Data(contentsOf: file) else { continue }
-                    entries.append(("\\(prefix)/\\(file.lastPathComponent)", data))
+                    entries.append(("\(prefix)/\(file.lastPathComponent)", data))
                 }
             }
 
             guard let archive = ZIPStoreArchive.create(entries) else { return nil }
             let url = FileManager.default.temporaryDirectory
-                .appendingPathComponent("MiMusic-Backup-\\(Int(Date().timeIntervalSince1970)).zip")
+                .appendingPathComponent("MiMusic-Backup-\(Int(Date().timeIntervalSince1970)).zip")
             do { try archive.write(to: url, options: .atomic); return url }
-            catch { print("Backup export failed: \\(error)"); return nil }
+            catch { print("Backup export failed: \(error)"); return nil }
         }.value
     }
 
@@ -586,7 +586,7 @@ final class LibraryStore: ObservableObject {
                           !name.contains("/") else { continue }
                     let destination = folder.appendingPathComponent(name)
                     do { try data.write(to: destination, options: .atomic); restoredFiles += 1 }
-                    catch { print("Backup file restore failed for \\(name): \\(error)") }
+                    catch { print("Backup file restore failed for \(name): \(error)") }
                 }
 
                 let validTracks = decodedTracks.filter {
@@ -617,7 +617,7 @@ final class LibraryStore: ObservableObject {
             saveRecentTracks()
             saveArtistProfiles()
             refreshRecentTracks()
-            lastLibraryImportSummary = "Восстановлено треков: \\(tracks.count), плейлистов: \\(playlists.count). Файлов и обложек извлечено: \\(restored.restoredFiles)."
+            lastLibraryImportSummary = "Восстановлено треков: \(tracks.count), плейлистов: \(playlists.count). Файлов и обложек извлечено: \(restored.restoredFiles)."
         }
     }
 
