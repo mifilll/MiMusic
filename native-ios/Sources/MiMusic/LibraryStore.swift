@@ -1,0 +1,763 @@
+import AVFoundation
+import Combine
+import Foundation
+import SwiftUI
+
+@MainActor
+final class LibraryStore: ObservableObject {
+    @Published private(set) var tracks: [Track] = [] {
+        didSet { updateFilteredTracks() }
+    }
+    @Published private(set) var filteredTracks: [Track] = []
+    @Published private(set) var favoriteTracks: [Track] = []
+    @Published private(set) var artists: [String] = []
+    @Published private(set) var albums: [String] = []
+    @Published private(set) var playlists: [MusicPlaylist] = []
+    @Published var searchText = "" {
+        didSet { updateFilteredTracks() }
+    }
+    @Published private(set) var lastImportSummary: String?
+    @Published private(set) var lastLibraryImportSummary: String?
+    @Published private(set) var recentTracks: [Track] = []
+    @Published private(set) var artistProfiles: [String: ArtistProfile] = [:]
+
+    private let audioDirectory: URL
+    private let artworkDirectory: URL
+    private let playlistArtworkDirectory: URL
+    private let manifestURL: URL
+    private let playlistsURL: URL
+    private let recentURL: URL
+    private let artistProfilesURL: URL
+    private let artistArtworkDirectory: URL
+    private let persistenceQueue = DispatchQueue(label: "MiMusic.LibraryPersistence", qos: .utility)
+    private var recentTrackIDs: [UUID] = []
+    private var trackLookup: [UUID: Track] = [:]
+    private var trackIndexLookup: [UUID: Int] = [:]
+    private var artistTrackLookup: [String: [Track]] = [:]
+    private var albumTrackLookup: [String: [Track]] = [:]
+    private var pendingListeningSeconds: TimeInterval = 0
+    private var pendingListeningByArtist: [String: TimeInterval] = [:]
+
+    init() {
+        let support = (try? FileManager.default.url(
+            for: .applicationSupportDirectory, in: .userDomainMask,
+            appropriateFor: nil, create: true
+        )) ?? FileManager.default.temporaryDirectory
+        audioDirectory = support.appendingPathComponent("Audio", isDirectory: true)
+        artworkDirectory = support.appendingPathComponent("Artwork", isDirectory: true)
+        playlistArtworkDirectory = support.appendingPathComponent("PlaylistArtwork", isDirectory: true)
+        manifestURL = support.appendingPathComponent("library.json")
+        playlistsURL = support.appendingPathComponent("playlists.json")
+        recentURL = support.appendingPathComponent("recently-played.json")
+        artistProfilesURL = support.appendingPathComponent("artist-profiles.json")
+        artistArtworkDirectory = support.appendingPathComponent("ArtistArtwork", isDirectory: true)
+        try? FileManager.default.createDirectory(at: audioDirectory, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: artworkDirectory, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: playlistArtworkDirectory, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: artistArtworkDirectory, withIntermediateDirectories: true)
+        load()
+        updateFilteredTracks()
+    }
+
+    private func updateFilteredTracks() {
+        trackLookup = Dictionary(uniqueKeysWithValues: tracks.map { ($0.id, $0) })
+        trackIndexLookup = Dictionary(uniqueKeysWithValues: tracks.enumerated().map { ($0.element.id, $0.offset) })
+        favoriteTracks = tracks.filter(\.isFavorite)
+
+        var artistNamesByKey: [String: String] = [:]
+        var artistTracksByKey: [String: [Track]] = [:]
+        var albumTracksByKey: [String: [Track]] = [:]
+        var albumNamesByKey: [String: String] = [:]
+
+        for track in tracks {
+            let trackArtists = artistNames(for: track)
+            for (key, name) in Dictionary(trackArtists.map { (lookupKey(for: $0), $0) }, uniquingKeysWith: { first, _ in first }) {
+                artistNamesByKey[key] = artistNamesByKey[key] ?? name
+                artistTracksByKey[key, default: []].append(track)
+            }
+
+            let album = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !album.isEmpty && album != "Unknown Album" {
+                let key = lookupKey(for: album)
+                albumNamesByKey[key] = albumNamesByKey[key] ?? album
+                albumTracksByKey[key, default: []].append(track)
+            }
+        }
+
+        artistTrackLookup = artistTracksByKey
+        albumTrackLookup = albumTracksByKey
+        artists = artistNamesByKey.values.sorted {
+            $0.localizedCaseInsensitiveCompare($1) == .orderedAscending
+        }
+        albums = albumNamesByKey.values.sorted {
+            $0.localizedCaseInsensitiveCompare($1) == .orderedAscending
+        }
+
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else {
+            filteredTracks = tracks
+            return
+        }
+        filteredTracks = tracks.filter {
+            $0.title.localizedCaseInsensitiveContains(query) ||
+            $0.artist.localizedCaseInsensitiveContains(query) ||
+            $0.album.localizedCaseInsensitiveContains(query)
+        }
+    }
+
+    private func lookupKey(for value: String) -> String {
+        value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    func tracks(byArtist artist: String) -> [Track] {
+        artistTrackLookup[lookupKey(for: artist)] ?? []
+    }
+
+    func tracks(inAlbum album: String) -> [Track] {
+        albumTrackLookup[lookupKey(for: album)] ?? []
+    }
+
+    private func artistNames(for track: Track) -> [String] {
+        var value = track.artist
+        for separator in [" feat. ", " feat ", " ft. ", " ft ", " featuring ", " & ", " and "] {
+            value = value.replacingOccurrences(of: separator, with: ",", options: .caseInsensitive)
+        }
+        return value.components(separatedBy: CharacterSet(charactersIn: ",;"))
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && $0 != "Unknown Artist" }
+    }
+
+    func playlistArtworkURL(for playlist: MusicPlaylist) -> URL? {
+        guard let name = playlist.artworkFileName else { return nil }
+        let url = playlistArtworkDirectory.appendingPathComponent(name)
+        return url
+    }
+
+    func updatePlaylist(_ playlist: MusicPlaylist, name: String, author: String, artworkData: Data? = nil, clearArtwork: Bool = false) {
+        guard let index = playlists.firstIndex(where: { $0.id == playlist.id }) else { return }
+        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanName.isEmpty else { return }
+        playlists[index].name = cleanName
+        let cleanAuthor = author.trimmingCharacters(in: .whitespacesAndNewlines)
+        playlists[index].author = cleanAuthor.isEmpty ? nil : cleanAuthor
+
+        if let artworkData {
+            let fileName = "\(playlist.id.uuidString).jpg"
+            let destination = playlistArtworkDirectory.appendingPathComponent(fileName)
+            do {
+                try artworkData.write(to: destination, options: .atomic)
+                playlists[index].artworkFileName = fileName
+            } catch {
+                print("Playlist artwork save failed for \(playlist.id): \(error)")
+                return
+            }
+        } else if clearArtwork {
+            if let oldArtwork = playlistArtworkURL(for: playlists[index]) {
+                try? FileManager.default.removeItem(at: oldArtwork)
+            }
+            playlists[index].artworkFileName = nil
+        }
+        savePlaylists()
+    }
+
+    func tracks(in playlist: MusicPlaylist) -> [Track] {
+        playlist.trackIDs.compactMap { trackLookup[$0] }
+    }
+
+    func fileURL(for track: Track) -> URL {
+        audioDirectory.appendingPathComponent(track.fileName)
+    }
+
+    func artworkURL(for track: Track) -> URL? {
+        guard let name = track.artworkFileName else { return nil }
+        let url = artworkDirectory.appendingPathComponent(name)
+        return url
+    }
+
+    func importFiles(_ urls: [URL]) {
+        guard !urls.isEmpty else {
+            lastImportSummary = "Не выбраны файлы для импорта."
+            return
+        }
+
+        let destinationDirectory = audioDirectory
+        Task { @MainActor in
+            let supportedExtensions: Set<String> = ["mp3", "m4a", "aac", "wav", "aif", "aiff", "caf", "flac", "mp4"]
+            let copiedFiles = await Task.detached(priority: .utility) {
+                var copied: [(sourceName: String, title: String, fileName: String)] = []
+                var skipped = 0
+
+                for source in urls {
+                    guard supportedExtensions.contains(source.pathExtension.lowercased()) else {
+                        skipped += 1
+                        continue
+                    }
+
+                    do {
+                        let hasAccess = source.startAccessingSecurityScopedResource()
+                        defer { if hasAccess { source.stopAccessingSecurityScopedResource() } }
+                        let fileName = UUID().uuidString + "-" + source.lastPathComponent
+                        let destination = destinationDirectory.appendingPathComponent(fileName)
+                        try FileManager.default.copyItem(at: source, to: destination)
+                        copied.append((
+                            sourceName: source.lastPathComponent,
+                            title: source.deletingPathExtension().lastPathComponent,
+                            fileName: fileName
+                        ))
+                    } catch {
+                        skipped += 1
+                        print("Import failed for \(source.lastPathComponent): \(error)")
+                    }
+                }
+                return (copied, skipped)
+            }.value
+
+            let importedTracks = copiedFiles.0.map {
+                Track(title: $0.title, fileName: $0.fileName)
+            }
+            if !importedTracks.isEmpty {
+                tracks.append(contentsOf: importedTracks)
+                save()
+                let metadataJobs = importedTracks.map { ($0.id, fileURL(for: $0)) }
+                await enrichMetadataBatch(metadataJobs)
+            }
+
+            let imported = importedTracks.count
+            let skipped = copiedFiles.1
+            if skipped == 0 {
+                lastImportSummary = "Добавлено треков: \(imported)."
+            } else {
+                lastImportSummary = "Добавлено: \(imported). Пропущено: \(skipped). Поддерживаются MP3, M4A, AAC, WAV, AIFF, CAF и FLAC."
+            }
+        }
+    }
+
+    private func enrichMetadataBatch(_ jobs: [(UUID, URL)]) async {
+        await withTaskGroup(of: Void.self) { group in
+            var iterator = jobs.makeIterator()
+            for _ in 0..<min(3, jobs.count) {
+                guard let job = iterator.next() else { break }
+                group.addTask { await self.enrichMetadata(for: job.0, at: job.1) }
+            }
+            while await group.next() != nil {
+                if let job = iterator.next() {
+                    group.addTask { await self.enrichMetadata(for: job.0, at: job.1) }
+                }
+            }
+        }
+    }
+
+    func clearImportSummary() { lastImportSummary = nil }
+    func clearLibraryImportSummary() { lastLibraryImportSummary = nil }
+    private func enrichMetadata(for id: UUID, at url: URL) async {
+        let asset = AVURLAsset(url: url)
+        let metadata = (try? await asset.load(.commonMetadata)) ?? []
+        let duration = (try? await asset.load(.duration).seconds) ?? 0
+        let title = metadata.first(where: { $0.commonKey?.rawValue == "title" })?.stringValue
+        let artist = metadata.first(where: { $0.commonKey?.rawValue == "artist" })?.stringValue
+        let album = metadata.first(where: { $0.commonKey?.rawValue == "albumName" })?.stringValue
+        let artworkData = metadata.first(where: { $0.commonKey?.rawValue == "artwork" })?.dataValue
+        guard let index = trackIndexLookup[id] else { return }
+        var updatedTrack = tracks[index]
+        if let title, !title.isEmpty { updatedTrack.title = title }
+        if let artist, !artist.isEmpty { updatedTrack.artist = artist }
+        if let album, !album.isEmpty { updatedTrack.album = album }
+        if duration.isFinite && duration > 0 { updatedTrack.duration = duration }
+        if updatedTrack.artworkFileName == nil, let artworkData, !artworkData.isEmpty {
+            let name = "\(id.uuidString).artwork"
+            let destination = artworkDirectory.appendingPathComponent(name)
+            do {
+                try artworkData.write(to: destination, options: .atomic)
+                updatedTrack.artworkFileName = name
+            } catch {
+                print("Artwork extraction failed for \(id): \(error)")
+            }
+        }
+        tracks[index] = updatedTrack
+        save()
+    }
+
+    func recordPlayback(_ track: Track) {
+        guard trackLookup[track.id] != nil else { return }
+        flushListeningStats()
+        for artist in artistNames(for: track) {
+            var profile = artistProfiles[artistProfileKey(artist)] ?? ArtistProfile()
+            profile.playCount += 1
+            artistProfiles[artistProfileKey(artist)] = profile
+        }
+        saveArtistProfiles()
+        recentTrackIDs.removeAll { $0 == track.id }
+        recentTrackIDs.insert(track.id, at: 0)
+        recentTrackIDs = Array(recentTrackIDs.prefix(50))
+        refreshRecentTracks()
+        saveRecentTracks()
+    }
+
+    func artistProfile(for artist: String) -> ArtistProfile {
+        artistProfiles[artistProfileKey(artist)] ?? ArtistProfile()
+    }
+
+    func artistArtworkURL(for artist: String) -> URL? {
+        guard let name = artistProfile(for: artist).artworkFileName else { return nil }
+        let url = artistArtworkDirectory.appendingPathComponent(name)
+        return url
+    }
+
+    func updateArtistArtwork(for artist: String, imageData: Data?) {
+        let key = artistProfileKey(artist)
+        var profile = artistProfiles[key] ?? ArtistProfile()
+        let fileName = UUID().uuidString + ".jpg"
+        let destination = artistArtworkDirectory.appendingPathComponent(fileName)
+        if let imageData {
+            do {
+                try imageData.write(to: destination, options: .atomic)
+                if let oldName = profile.artworkFileName {
+                    try? FileManager.default.removeItem(at: artistArtworkDirectory.appendingPathComponent(oldName))
+                }
+                profile.artworkFileName = fileName
+            } catch {
+                print("Artist artwork save failed for \(artist): \(error)")
+                return
+            }
+        } else {
+            if let oldName = profile.artworkFileName {
+                try? FileManager.default.removeItem(at: artistArtworkDirectory.appendingPathComponent(oldName))
+            }
+            profile.artworkFileName = nil
+        }
+        artistProfiles[key] = profile
+        saveArtistProfiles()
+    }
+
+    func recordListening(_ track: Track, seconds: TimeInterval) {
+        guard seconds.isFinite, seconds > 0, seconds <= 2.5,
+              trackLookup[track.id] != nil else { return }
+        let artists = artistNames(for: track)
+        guard !artists.isEmpty else { return }
+        for artist in artists {
+            let key = artistProfileKey(artist)
+            pendingListeningByArtist[key, default: 0] += seconds
+        }
+        pendingListeningSeconds += seconds
+        if pendingListeningSeconds >= 15 {
+            flushListeningStats()
+        }
+    }
+
+    func flushListeningStats() {
+        guard !pendingListeningByArtist.isEmpty else { return }
+        for (key, seconds) in pendingListeningByArtist {
+            var profile = artistProfiles[key] ?? ArtistProfile()
+            profile.listenedSeconds += seconds
+            artistProfiles[key] = profile
+        }
+        pendingListeningByArtist.removeAll(keepingCapacity: true)
+        pendingListeningSeconds = 0
+        saveArtistProfiles()
+    }
+
+    private func artistProfileKey(_ artist: String) -> String {
+        artist.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    private func saveArtistProfiles() {
+        let profiles = artistProfiles
+        let destination = artistProfilesURL
+        persistenceQueue.async {
+            guard let data = try? JSONEncoder().encode(profiles) else { return }
+            try? data.write(to: destination, options: .atomic)
+        }
+    }
+
+    private func refreshRecentTracks() {
+        recentTracks = recentTrackIDs.compactMap { trackLookup[$0] }
+    }
+
+    private func saveRecentTracks() {
+        let trackIDs = recentTrackIDs
+        let destination = recentURL
+        persistenceQueue.async {
+            guard let data = try? JSONEncoder().encode(trackIDs) else { return }
+            try? data.write(to: destination, options: .atomic)
+        }
+    }
+
+    func updateArtwork(for track: Track, imageData: Data?) {
+        guard let index = trackIndexLookup[track.id] else { return }
+        let fileName = "\(track.id.uuidString).jpg"
+        let destination = artworkDirectory.appendingPathComponent(fileName)
+
+        if let imageData {
+            do {
+                try imageData.write(to: destination, options: .atomic)
+                tracks[index].artworkFileName = fileName
+            } catch {
+                print("Artwork save failed for \(track.id): \(error)")
+                return
+            }
+        } else {
+            if let oldArtwork = artworkURL(for: tracks[index]) {
+                try? FileManager.default.removeItem(at: oldArtwork)
+            }
+            tracks[index].artworkFileName = nil
+        }
+        save()
+    }
+
+    func updateMetadata(for track: Track, title: String, artist: String, album: String) {
+        guard let index = trackIndexLookup[track.id] else { return }
+        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanArtist = artist.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanAlbum = album.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanTitle.isEmpty else { return }
+        tracks[index].title = cleanTitle
+        tracks[index].artist = cleanArtist.isEmpty ? "Unknown Artist" : cleanArtist
+        tracks[index].album = cleanAlbum.isEmpty ? "Unknown Album" : cleanAlbum
+        save()
+    }
+
+    func toggleFavorite(_ track: Track) {
+        guard let index = trackIndexLookup[track.id] else { return }
+        tracks[index].isFavorite.toggle()
+        save()
+    }
+
+    func delete(_ track: Track) {
+        try? FileManager.default.removeItem(at: fileURL(for: track))
+        if let artwork = artworkURL(for: track) { try? FileManager.default.removeItem(at: artwork) }
+        tracks.removeAll { $0.id == track.id }
+        recentTrackIDs.removeAll { $0 == track.id }
+        refreshRecentTracks()
+        saveRecentTracks()
+        for index in playlists.indices {
+            playlists[index].trackIDs.removeAll { $0 == track.id }
+        }
+        save()
+        savePlaylists()
+    }
+
+    func createPlaylist(name: String) {
+        let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return }
+        playlists.append(MusicPlaylist(name: cleaned))
+        savePlaylists()
+    }
+
+    func add(_ track: Track, to playlist: MusicPlaylist) {
+        guard let index = playlists.firstIndex(where: { $0.id == playlist.id }),
+              !playlists[index].trackIDs.contains(track.id) else { return }
+        playlists[index].trackIDs.append(track.id)
+        savePlaylists()
+    }
+
+    func remove(_ track: Track, from playlist: MusicPlaylist) {
+        guard let index = playlists.firstIndex(where: { $0.id == playlist.id }) else { return }
+        playlists[index].trackIDs.removeAll { $0 == track.id }
+        savePlaylists()
+    }
+
+    func delete(_ playlist: MusicPlaylist) {
+        playlists.removeAll { $0.id == playlist.id }
+        savePlaylists()
+    }
+
+    func exportLibrary() -> URL? {
+        let export = LibraryExport(tracks: tracks, playlists: playlists)
+        guard let data = try? JSONEncoder.pretty.encode(export) else { return nil }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("MiMusic-Library.json")
+        do { try data.write(to: url, options: .atomic); return url }
+        catch { return nil }
+    }
+
+    func importLibrary(from url: URL) {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url),
+              let export = try? JSONDecoder().decode(LibraryExport.self, from: data) else {
+            lastLibraryImportSummary = "Не удалось прочитать резервную копию. Проверь, что выбран корректный JSON-файл MiMusic."
+            return
+        }
+
+        // A manifest restores metadata and playlists; audio files must be imported separately.
+        var knownTrackIDs = Set(tracks.map(\.id))
+        var restoredTrackValues: [Track] = []
+        var restoredTracks = 0
+        var missingAudio = 0
+        for track in export.tracks where !knownTrackIDs.contains(track.id) {
+            guard FileManager.default.fileExists(atPath: fileURL(for: track).path) else {
+                missingAudio += 1
+                continue
+            }
+            knownTrackIDs.insert(track.id)
+            restoredTrackValues.append(track)
+            restoredTracks += 1
+        }
+        if !restoredTrackValues.isEmpty {
+            tracks.append(contentsOf: restoredTrackValues)
+        }
+
+        let knownPlaylistIDs = Set(playlists.map(\.id))
+        var restoredPlaylists = 0
+        for importedPlaylist in export.playlists where !knownPlaylistIDs.contains(importedPlaylist.id) {
+            var playlist = importedPlaylist
+            playlist.trackIDs = playlist.trackIDs.filter { knownTrackIDs.contains($0) }
+            playlists.append(playlist)
+            restoredPlaylists += 1
+        }
+
+        save()
+        savePlaylists()
+        var summary = "Восстановлено треков: \(restoredTracks), плейлистов: \(restoredPlaylists)."
+        if missingAudio > 0 {
+            summary += " Пропущено треков без локальных аудиофайлов: \(missingAudio). Сначала импортируй сами аудиофайлы."
+        }
+        lastLibraryImportSummary = summary
+    }
+
+    func exportBackup() -> URL? {
+        var entries: [(String, Data)] = []
+        guard let libraryData = try? JSONEncoder.pretty.encode(tracks),
+              let playlistData = try? JSONEncoder.pretty.encode(playlists),
+              let recentData = try? JSONEncoder().encode(recentTrackIDs),
+              let artistData = try? JSONEncoder.pretty.encode(artistProfiles) else { return nil }
+        entries.append(("metadata/library.json", libraryData))
+        entries.append(("metadata/playlists.json", playlistData))
+        entries.append(("metadata/recent.json", recentData))
+        entries.append(("metadata/artists.json", artistData))
+
+        let folders: [(String, URL)] = [
+            ("Audio", audioDirectory), ("Artwork", artworkDirectory),
+            ("PlaylistArtwork", playlistArtworkDirectory), ("ArtistArtwork", artistArtworkDirectory)
+        ]
+        for (prefix, folder) in folders {
+            guard let urls = try? FileManager.default.contentsOfDirectory(
+                at: folder, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles]
+            ) else { continue }
+            for file in urls {
+                guard (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
+                      let data = try? Data(contentsOf: file) else { continue }
+                entries.append(("\(prefix)/\(file.lastPathComponent)", data))
+            }
+        }
+
+        guard let archive = ZIPStoreArchive.create(entries) else { return nil }
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("MiMusic-Backup-\(Int(Date().timeIntervalSince1970)).zip")
+        do { try archive.write(to: url, options: .atomic); return url }
+        catch { print("Backup export failed: \(error)"); return nil }
+    }
+
+    func importBackup(from url: URL) {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        guard let archiveData = try? Data(contentsOf: url),
+              let entries = ZIPStoreArchive.read(archiveData),
+              let libraryData = entries["metadata/library.json"],
+              let restoredTracks = try? JSONDecoder().decode([Track].self, from: libraryData),
+              let playlistData = entries["metadata/playlists.json"],
+              let restoredPlaylists = try? JSONDecoder().decode([MusicPlaylist].self, from: playlistData) else {
+            lastLibraryImportSummary = "Не удалось открыть ZIP-копию MiMusic. Архив повреждён или имеет неподдерживаемый формат."
+            return
+        }
+
+        var restoredFiles = 0
+        let destinations: [String: URL] = [
+            "Audio": audioDirectory, "Artwork": artworkDirectory,
+            "PlaylistArtwork": playlistArtworkDirectory, "ArtistArtwork": artistArtworkDirectory
+        ]
+        for (path, data) in entries where !path.hasPrefix("metadata/") {
+            let parts = path.split(separator: "/", omittingEmptySubsequences: true)
+            guard parts.count == 2, let folder = destinations[String(parts[0])] else { continue }
+            let name = String(parts[1])
+            guard name != ".", name != "..", !name.contains("\\"),
+                  !name.contains("/") else { continue }
+            let destination = folder.appendingPathComponent(name)
+            do { try data.write(to: destination, options: .atomic); restoredFiles += 1 }
+            catch { print("Backup file restore failed for \(name): \(error)") }
+        }
+
+        tracks = restoredTracks.filter { FileManager.default.fileExists(atPath: fileURL(for: $0).path) }
+        playlists = restoredPlaylists
+        if let data = entries["metadata/recent.json"],
+           let ids = try? JSONDecoder().decode([UUID].self, from: data) {
+            let availableTrackIDs = Set(tracks.map(\.id))
+            recentTrackIDs = ids.filter { availableTrackIDs.contains($0) }
+        } else { recentTrackIDs = [] }
+        if let data = entries["metadata/artists.json"],
+           let profiles = try? JSONDecoder().decode([String: ArtistProfile].self, from: data) {
+            artistProfiles = profiles
+        } else { artistProfiles = [:] }
+        save()
+        savePlaylists()
+        saveRecentTracks()
+        saveArtistProfiles()
+        refreshRecentTracks()
+        lastLibraryImportSummary = "Восстановлено треков: \(tracks.count), плейлистов: \(playlists.count). Файлов и обложек извлечено: \(restoredFiles)."
+    }
+
+    private func load() {
+        if let data = try? Data(contentsOf: manifestURL),
+           let decoded = try? JSONDecoder().decode([Track].self, from: data) {
+            tracks = decoded.filter { FileManager.default.fileExists(atPath: fileURL(for: $0).path) }
+        }
+        if let data = try? Data(contentsOf: playlistsURL),
+           let decoded = try? JSONDecoder().decode([MusicPlaylist].self, from: data) {
+            playlists = decoded
+        }
+        if let data = try? Data(contentsOf: recentURL),
+           let decoded = try? JSONDecoder().decode([UUID].self, from: data) {
+            recentTrackIDs = decoded
+        }
+        let availableTrackIDs = Set(tracks.map(\.id))
+        recentTrackIDs = recentTrackIDs.filter { availableTrackIDs.contains($0) }
+        if let data = try? Data(contentsOf: artistProfilesURL),
+           let decoded = try? JSONDecoder().decode([String: ArtistProfile].self, from: data) {
+            artistProfiles = decoded
+        }
+        refreshRecentTracks()
+    }
+
+    private func save() {
+        let libraryTracks = tracks
+        let destination = manifestURL
+        persistenceQueue.async {
+            guard let data = try? JSONEncoder().encode(libraryTracks) else { return }
+            try? data.write(to: destination, options: .atomic)
+        }
+    }
+
+    private func savePlaylists() {
+        let libraryPlaylists = playlists
+        let destination = playlistsURL
+        persistenceQueue.async {
+            guard let data = try? JSONEncoder().encode(libraryPlaylists) else { return }
+            try? data.write(to: destination, options: .atomic)
+        }
+    }
+}
+
+private struct LibraryExport: Codable {
+    var tracks: [Track]
+    var playlists: [MusicPlaylist]
+}
+
+private extension JSONEncoder {
+    static var pretty: JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return encoder
+    }
+}
+
+struct ArtistProfile: Codable, Hashable {
+    var playCount: Int = 0
+    var listenedSeconds: TimeInterval = 0
+    var artworkFileName: String? = nil
+}
+
+
+// Minimal ZIP implementation using the "store" method (no compression).
+// It keeps the backup interoperable with standard ZIP tools without external packages.
+private enum ZIPStoreArchive {
+    static func create(_ entries: [(String, Data)]) -> Data? {
+        var output = Data()
+        var central = Data()
+        for (path, payload) in entries {
+            guard let name = path.data(using: .utf8), name.count <= 65535,
+                  payload.count <= Int(UInt32.max) else { return nil }
+            let checksum = crc32(payload)
+            let offset = output.count
+            output.appendLE(UInt32(0x04034b50)); output.appendLE(UInt16(20))
+            output.appendLE(UInt16(0x0800)); output.appendLE(UInt16(0))
+            output.appendLE(UInt16(0)); output.appendLE(UInt16(0))
+            output.appendLE(checksum); output.appendLE(UInt32(payload.count))
+            output.appendLE(UInt32(payload.count)); output.appendLE(UInt16(name.count))
+            output.appendLE(UInt16(0)); output.append(name); output.append(payload)
+
+            central.appendLE(UInt32(0x02014b50)); central.appendLE(UInt16(20))
+            central.appendLE(UInt16(20)); central.appendLE(UInt16(0x0800))
+            central.appendLE(UInt16(0)); central.appendLE(UInt16(0))
+            central.appendLE(UInt16(0)); central.appendLE(checksum)
+            central.appendLE(UInt32(payload.count)); central.appendLE(UInt32(payload.count))
+            central.appendLE(UInt16(name.count)); central.appendLE(UInt16(0))
+            central.appendLE(UInt16(0)); central.appendLE(UInt16(0))
+            central.appendLE(UInt16(0)); central.appendLE(UInt32(0))
+            central.appendLE(UInt32(offset)); central.append(name)
+        }
+        guard entries.count <= 65535, central.count <= Int(UInt32.max),
+              output.count <= Int(UInt32.max) else { return nil }
+        let centralOffset = output.count
+        output.append(central)
+        output.appendLE(UInt32(0x06054b50)); output.appendLE(UInt16(0))
+        output.appendLE(UInt16(0)); output.appendLE(UInt16(entries.count))
+        output.appendLE(UInt16(entries.count)); output.appendLE(UInt32(central.count))
+        output.appendLE(UInt32(centralOffset)); output.appendLE(UInt16(0))
+        return output
+    }
+
+    static func read(_ data: Data) -> [String: Data]? {
+        let lowerBound = max(0, data.count - 65_557)
+        guard data.count >= 22 else { return nil }
+        var endOffset: Int?
+        for offset in stride(from: data.count - 22, through: lowerBound, by: -1) {
+            if data.readLE(UInt32.self, at: offset) == 0x06054b50 {
+                endOffset = offset; break
+            }
+        }
+        guard let end = endOffset,
+              let count = data.readLE(UInt16.self, at: end + 10),
+              let centralOffset = data.readLE(UInt32.self, at: end + 16) else { return nil }
+        var cursor = Int(centralOffset)
+        var result: [String: Data] = [:]
+        for _ in 0..<count {
+            guard data.readLE(UInt32.self, at: cursor) == 0x02014b50,
+                  let method = data.readLE(UInt16.self, at: cursor + 10),
+                  let checksum = data.readLE(UInt32.self, at: cursor + 16),
+                  let compressedSize = data.readLE(UInt32.self, at: cursor + 20),
+                  let nameLength = data.readLE(UInt16.self, at: cursor + 28),
+                  let extraLength = data.readLE(UInt16.self, at: cursor + 30),
+                  let commentLength = data.readLE(UInt16.self, at: cursor + 32),
+                  let localOffset = data.readLE(UInt32.self, at: cursor + 42) else { return nil }
+            let nameStart = cursor + 46
+            let nameEnd = nameStart + Int(nameLength)
+            guard nameEnd <= data.count,
+                  let name = String(data: data.subdata(in: nameStart..<nameEnd), encoding: .utf8),
+                  method == 0,
+                  data.readLE(UInt32.self, at: Int(localOffset)) == 0x04034b50,
+                  let localNameLength = data.readLE(UInt16.self, at: Int(localOffset) + 26),
+                  let localExtraLength = data.readLE(UInt16.self, at: Int(localOffset) + 28) else { return nil }
+            let payloadStart = Int(localOffset) + 30 + Int(localNameLength) + Int(localExtraLength)
+            let payloadEnd = payloadStart + Int(compressedSize)
+            guard payloadEnd <= data.count else { return nil }
+            let payload = data.subdata(in: payloadStart..<payloadEnd)
+            guard crc32(payload) == checksum else { return nil }
+            result[name] = payload
+            cursor = nameEnd + Int(extraLength) + Int(commentLength)
+        }
+        return result
+    }
+
+    private static func crc32(_ data: Data) -> UInt32 {
+        var crc: UInt32 = 0xFFFF_FFFF
+        for byte in data {
+            crc ^= UInt32(byte)
+            for _ in 0..<8 { crc = (crc & 1) == 1 ? (crc >> 1) ^ 0xEDB8_8320 : crc >> 1 }
+        }
+        return crc ^ 0xFFFF_FFFF
+    }
+}
+
+private extension Data {
+    mutating func appendLE<T: FixedWidthInteger>(_ value: T) {
+        var littleEndian = value.littleEndian
+        Swift.withUnsafeBytes(of: &littleEndian) { append(contentsOf: $0) }
+    }
+    func readLE<T: FixedWidthInteger>(_ type: T.Type, at offset: Int) -> T? {
+        guard offset >= 0, offset + MemoryLayout<T>.size <= count else { return nil }
+        var value: T = 0
+        for index in 0..<MemoryLayout<T>.size {
+            value |= T(self[offset + index]) << (index * 8)
+        }
+        return value
+    }
+}

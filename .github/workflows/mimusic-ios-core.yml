@@ -1,0 +1,82 @@
+name: MiMusic iOS build
+
+on:
+  push:
+    paths:
+      - "native-ios/**"
+      - ".github/workflows/mimusic-ios-core.yml"
+  pull_request:
+    paths:
+      - "native-ios/**"
+      - ".github/workflows/mimusic-ios-core.yml"
+  workflow_dispatch:
+
+jobs:
+  build-and-smoke-test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show Xcode version
+        run: xcodebuild -version
+      - name: Generate MiMusic app icon
+        run: swift native-ios/Config/GenerateAppIcon.swift
+      - name: Run core model tests
+        run: |
+          mkdir -p build
+          xcrun swiftc native-ios/Sources/MiMusic/Track.swift native-ios/Sources/MiMusic/PlaybackQueue.swift native-ios/Tests/TrackModelTests.swift -o build/track-model-tests
+          ./build/track-model-tests
+      - name: Build iOS Simulator app
+        run: |
+          xcodebuild -project native-ios/MiMusic.xcodeproj \
+            -scheme MiMusic \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO build
+      - name: Upload simulator app
+        uses: actions/upload-artifact@v4
+        with:
+          name: MiMusic-iOS-Simulator
+          path: build/DerivedData/Build/Products/Debug-iphonesimulator/MiMusic.app
+          if-no-files-found: error
+
+      - name: Build unsigned iPhone app
+        run: |
+          xcodebuild -project native-ios/MiMusic.xcodeproj \
+            -scheme MiMusic \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DeviceDerivedData \
+            CODE_SIGNING_ALLOWED=NO build
+          mkdir -p build/ipa/Payload
+          cp -R build/DeviceDerivedData/Build/Products/Release-iphoneos/MiMusic.app build/ipa/Payload/
+          cd build/ipa
+          zip -qr ../MiMusic-unsigned.ipa Payload
+      - name: Upload unsigned iPhone IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: MiMusic-iPhone-Unsigned-IPA
+          path: build/MiMusic-unsigned.ipa
+          if-no-files-found: error
+
+      - name: Boot simulator and launch MiMusic
+        timeout-minutes: 10
+        run: |
+          DEVICE_ID=$(xcrun simctl list devices available | grep -m1 -E 'iPhone .*\([0-9A-F-]{36}\)' | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+          if [ -z "$DEVICE_ID" ]; then
+            echo "No available iPhone Simulator device found"
+            exit 1
+          fi
+          echo "Using simulator: $DEVICE_ID"
+          xcrun simctl boot "$DEVICE_ID" || true
+          xcrun simctl bootstatus "$DEVICE_ID" -b
+          xcrun simctl install "$DEVICE_ID" build/DerivedData/Build/Products/Debug-iphonesimulator/MiMusic.app
+          xcrun simctl launch "$DEVICE_ID" com.mifilll.mimusic
+          mkdir -p build/smoke-test
+          sleep 3
+          xcrun simctl io "$DEVICE_ID" screenshot build/smoke-test/mimusic-launch.png
+      - name: Upload launch screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: MiMusic-Simulator-Smoke-Test
+          path: build/smoke-test/mimusic-launch.png
+          if-no-files-found: error
