@@ -416,6 +416,86 @@ final class LibraryStore: ObservableObject {
         lastLibraryImportSummary = summary
     }
 
+    func exportBackup() -> URL? {
+        var entries: [(String, Data)] = []
+        guard let libraryData = try? JSONEncoder.pretty.encode(tracks),
+              let playlistData = try? JSONEncoder.pretty.encode(playlists),
+              let recentData = try? JSONEncoder().encode(recentTrackIDs),
+              let artistData = try? JSONEncoder.pretty.encode(artistProfiles) else { return nil }
+        entries.append(("metadata/library.json", libraryData))
+        entries.append(("metadata/playlists.json", playlistData))
+        entries.append(("metadata/recent.json", recentData))
+        entries.append(("metadata/artists.json", artistData))
+
+        let folders: [(String, URL)] = [
+            ("Audio", audioDirectory), ("Artwork", artworkDirectory),
+            ("PlaylistArtwork", playlistArtworkDirectory), ("ArtistArtwork", artistArtworkDirectory)
+        ]
+        for (prefix, folder) in folders {
+            guard let urls = try? FileManager.default.contentsOfDirectory(
+                at: folder, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles]
+            ) else { continue }
+            for file in urls {
+                guard (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
+                      let data = try? Data(contentsOf: file) else { continue }
+                entries.append(("\(prefix)/\(file.lastPathComponent)", data))
+            }
+        }
+
+        guard let archive = ZIPStoreArchive.create(entries) else { return nil }
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("MiMusic-Backup-\(Int(Date().timeIntervalSince1970)).zip")
+        do { try archive.write(to: url, options: .atomic); return url }
+        catch { print("Backup export failed: \(error)"); return nil }
+    }
+
+    func importBackup(from url: URL) {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        guard let archiveData = try? Data(contentsOf: url),
+              let entries = ZIPStoreArchive.read(archiveData),
+              let libraryData = entries["metadata/library.json"],
+              let restoredTracks = try? JSONDecoder().decode([Track].self, from: libraryData),
+              let playlistData = entries["metadata/playlists.json"],
+              let restoredPlaylists = try? JSONDecoder().decode([MusicPlaylist].self, from: playlistData) else {
+            lastLibraryImportSummary = "Не удалось открыть ZIP-копию MiMusic. Архив повреждён или имеет неподдерживаемый формат."
+            return
+        }
+
+        var restoredFiles = 0
+        let destinations: [String: URL] = [
+            "Audio": audioDirectory, "Artwork": artworkDirectory,
+            "PlaylistArtwork": playlistArtworkDirectory, "ArtistArtwork": artistArtworkDirectory
+        ]
+        for (path, data) in entries where !path.hasPrefix("metadata/") {
+            let parts = path.split(separator: "/", omittingEmptySubsequences: true)
+            guard parts.count == 2, let folder = destinations[String(parts[0])] else { continue }
+            let name = String(parts[1])
+            guard name != ".", name != "..", !name.contains("\\"),
+                  !name.contains("/"), let safeName = name.removingPercentEncoding ?? name as String? else { continue }
+            let destination = folder.appendingPathComponent(safeName)
+            do { try data.write(to: destination, options: .atomic); restoredFiles += 1 }
+            catch { print("Backup file restore failed for \(name): \(error)") }
+        }
+
+        tracks = restoredTracks.filter { FileManager.default.fileExists(atPath: fileURL(for: $0).path) }
+        playlists = restoredPlaylists
+        if let data = entries["metadata/recent.json"],
+           let ids = try? JSONDecoder().decode([UUID].self, from: data) {
+            recentTrackIDs = ids.filter { id in tracks.contains(where: { $0.id == id }) }
+        } else { recentTrackIDs = [] }
+        if let data = entries["metadata/artists.json"],
+           let profiles = try? JSONDecoder().decode([String: ArtistProfile].self, from: data) {
+            artistProfiles = profiles
+        } else { artistProfiles = [:] }
+        save()
+        savePlaylists()
+        saveRecentTracks()
+        saveArtistProfiles()
+        refreshRecentTracks()
+        lastLibraryImportSummary = "Восстановлено треков: \(tracks.count), плейлистов: \(playlists.count). Файлов и обложек извлечено: \(restoredFiles)."
+    }
+
     private func load() {
         if let data = try? Data(contentsOf: manifestURL),
            let decoded = try? JSONDecoder().decode([Track].self, from: data) {
@@ -465,4 +545,111 @@ struct ArtistProfile: Codable, Hashable {
     var playCount: Int = 0
     var listenedSeconds: TimeInterval = 0
     var artworkFileName: String? = nil
+}
+
+
+// Minimal ZIP implementation using the "store" method (no compression).
+// It keeps the backup interoperable with standard ZIP tools without external packages.
+private enum ZIPStoreArchive {
+    static func create(_ entries: [(String, Data)]) -> Data? {
+        var output = Data()
+        var central = Data()
+        for (path, payload) in entries {
+            guard let name = path.data(using: .utf8), name.count <= 65535,
+                  payload.count <= Int(UInt32.max) else { return nil }
+            let checksum = crc32(payload)
+            let offset = output.count
+            output.appendLE(UInt32(0x04034b50)); output.appendLE(UInt16(20))
+            output.appendLE(UInt16(0)); output.appendLE(UInt16(0))
+            output.appendLE(UInt16(0)); output.appendLE(UInt16(0))
+            output.appendLE(checksum); output.appendLE(UInt32(payload.count))
+            output.appendLE(UInt32(payload.count)); output.appendLE(UInt16(name.count))
+            output.appendLE(UInt16(0)); output.append(name); output.append(payload)
+
+            central.appendLE(UInt32(0x02014b50)); central.appendLE(UInt16(20))
+            central.appendLE(UInt16(20)); central.appendLE(UInt16(0))
+            central.appendLE(UInt16(0)); central.appendLE(UInt16(0))
+            central.appendLE(UInt16(0)); central.appendLE(checksum)
+            central.appendLE(UInt32(payload.count)); central.appendLE(UInt32(payload.count))
+            central.appendLE(UInt16(name.count)); central.appendLE(UInt16(0))
+            central.appendLE(UInt16(0)); central.appendLE(UInt16(0))
+            central.appendLE(UInt16(0)); central.appendLE(UInt32(0))
+            central.appendLE(UInt32(offset)); central.append(name)
+        }
+        guard entries.count <= 65535, central.count <= Int(UInt32.max),
+              output.count <= Int(UInt32.max) else { return nil }
+        let centralOffset = output.count
+        output.append(central)
+        output.appendLE(UInt32(0x06054b50)); output.appendLE(UInt16(0))
+        output.appendLE(UInt16(0)); output.appendLE(UInt16(entries.count))
+        output.appendLE(UInt16(entries.count)); output.appendLE(UInt32(central.count))
+        output.appendLE(UInt32(centralOffset)); output.appendLE(UInt16(0))
+        return output
+    }
+
+    static func read(_ data: Data) -> [String: Data]? {
+        let lowerBound = max(0, data.count - 65_557)
+        guard data.count >= 22 else { return nil }
+        var endOffset: Int?
+        for offset in stride(from: data.count - 22, through: lowerBound, by: -1) {
+            if data.readLE(UInt32.self, at: offset) == 0x06054b50 {
+                endOffset = offset; break
+            }
+        }
+        guard let end = endOffset,
+              let count = data.readLE(UInt16.self, at: end + 10),
+              let centralOffset = data.readLE(UInt32.self, at: end + 16) else { return nil }
+        var cursor = Int(centralOffset)
+        var result: [String: Data] = [:]
+        for _ in 0..<count {
+            guard data.readLE(UInt32.self, at: cursor) == 0x02014b50,
+                  let method = data.readLE(UInt16.self, at: cursor + 10),
+                  let checksum = data.readLE(UInt32.self, at: cursor + 16),
+                  let compressedSize = data.readLE(UInt32.self, at: cursor + 20),
+                  let nameLength = data.readLE(UInt16.self, at: cursor + 28),
+                  let extraLength = data.readLE(UInt16.self, at: cursor + 30),
+                  let commentLength = data.readLE(UInt16.self, at: cursor + 32),
+                  let localOffset = data.readLE(UInt32.self, at: cursor + 42) else { return nil }
+            let nameStart = cursor + 46
+            let nameEnd = nameStart + Int(nameLength)
+            guard nameEnd <= data.count,
+                  let name = String(data: data.subdata(in: nameStart..<nameEnd), encoding: .utf8),
+                  method == 0,
+                  data.readLE(UInt32.self, at: Int(localOffset)) == 0x04034b50,
+                  let localNameLength = data.readLE(UInt16.self, at: Int(localOffset) + 26),
+                  let localExtraLength = data.readLE(UInt16.self, at: Int(localOffset) + 28) else { return nil }
+            let payloadStart = Int(localOffset) + 30 + Int(localNameLength) + Int(localExtraLength)
+            let payloadEnd = payloadStart + Int(compressedSize)
+            guard payloadEnd <= data.count else { return nil }
+            let payload = data.subdata(in: payloadStart..<payloadEnd)
+            guard crc32(payload) == checksum else { return nil }
+            result[name] = payload
+            cursor = nameEnd + Int(extraLength) + Int(commentLength)
+        }
+        return result
+    }
+
+    private static func crc32(_ data: Data) -> UInt32 {
+        var crc: UInt32 = 0xFFFF_FFFF
+        for byte in data {
+            crc ^= UInt32(byte)
+            for _ in 0..<8 { crc = (crc & 1) == 1 ? (crc >> 1) ^ 0xEDB8_8320 : crc >> 1 }
+        }
+        return crc ^ 0xFFFF_FFFF
+    }
+}
+
+private extension Data {
+    mutating func appendLE<T: FixedWidthInteger>(_ value: T) {
+        var littleEndian = value.littleEndian
+        Swift.withUnsafeBytes(of: &littleEndian) { append(contentsOf: $0) }
+    }
+    func readLE<T: FixedWidthInteger>(_ type: T.Type, at offset: Int) -> T? {
+        guard offset >= 0, offset + MemoryLayout<T>.size <= count else { return nil }
+        var value: T = 0
+        for index in 0..<MemoryLayout<T>.size {
+            value |= T(self[offset + index]) << (index * 8)
+        }
+        return value
+    }
 }
