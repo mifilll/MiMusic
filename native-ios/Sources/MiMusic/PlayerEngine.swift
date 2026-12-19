@@ -150,12 +150,12 @@ final class PlayerEngine: ObservableObject {
         let target = CMTime(seconds: max(0, min(seconds, duration)), preferredTimescale: 600)
         let tolerance = CMTime(seconds: 0.15, preferredTimescale: 600)
         player.seek(to: target, toleranceBefore: tolerance, toleranceAfter: tolerance) { [weak self] finished in
-            guard finished else { return }
             Task { @MainActor in
                 guard let self else { return }
                 self.isSeekingInteractively = false
-                self.currentTime = target.seconds
-                self.previousProgressTime = target.seconds
+                let resolvedTime = finished ? target.seconds : max(0, self.player.currentTime().seconds)
+                self.currentTime = resolvedTime.isFinite ? resolvedTime : 0
+                self.previousProgressTime = self.currentTime
                 self.updatePlaybackState()
             }
         }
