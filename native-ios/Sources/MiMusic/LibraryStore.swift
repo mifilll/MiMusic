@@ -567,7 +567,7 @@ private enum ZIPStoreArchive {
             output.appendLE(UInt16(0)); output.append(name); output.append(payload)
 
             central.appendLE(UInt32(0x02014b50)); central.appendLE(UInt16(20))
-            central.appendLE(UInt16(20)); central.appendLE(UInt16(0))
+            central.appendLE(UInt16(20)); central.appendLE(UInt16(0x0800))
             central.appendLE(UInt16(0)); central.appendLE(UInt16(0))
             central.appendLE(UInt16(0)); central.appendLE(checksum)
             central.appendLE(UInt32(payload.count)); central.appendLE(UInt32(payload.count))
