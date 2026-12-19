@@ -401,8 +401,9 @@ private struct LibraryView: View {
                 }
             }
             .task(id: currentArtworkURL) {
+                let artworkURL = currentArtworkURL
                 let image = await Task.detached(priority: .utility) {
-                    currentArtworkURL.flatMap { ArtworkImageCache.image(at: $0, maxPixelSize: 96) }
+                    artworkURL.flatMap { ArtworkImageCache.image(at: $0, maxPixelSize: 96) }
                 }.value
                 guard !Task.isCancelled else { return }
                 waveAccent = ArtworkPalette.averageColor(from: image)
@@ -1082,8 +1083,9 @@ private struct MiniPlayer: View {
         )
         .accessibilityHint("Смахни вниз, чтобы скрыть мини-плеер")
         .task(id: artworkURL) {
+            let imageURL = artworkURL
             let image = await Task.detached(priority: .utility) {
-                artworkURL.flatMap { ArtworkImageCache.image(at: $0, maxPixelSize: 96) }
+                imageURL.flatMap { ArtworkImageCache.image(at: $0, maxPixelSize: 96) }
             }.value
             guard !Task.isCancelled else { return }
             accentColor = ArtworkPalette.averageColor(from: image)
