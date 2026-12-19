@@ -9,9 +9,11 @@ struct MiMusicApp: App {
     @StateObject private var player = PlayerEngine()
     @State private var showingImporter = false
     @State private var showingNowPlaying = false
+    @State private var isMiniPlayerHidden = false
 
     var body: some Scene {
         WindowGroup {
+            ZStack(alignment: .bottom) {
             TabView {
                 LibraryView(library: library, player: player, showingImporter: $showingImporter)
                     .tabItem { Label("Медиатека", systemImage: "music.note.list") }
@@ -31,8 +33,8 @@ struct MiMusicApp: App {
             }
             .tint(.white)
             .preferredColorScheme(.dark)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if let track = player.currentTrack {
+            .overlay(alignment: .bottom) {
+                if let track = player.currentTrack, !isMiniPlayerHidden {
                     MiniPlayer(
                         track: track,
                         isPlaying: player.isPlaying,
@@ -41,22 +43,29 @@ struct MiMusicApp: App {
                         duration: player.duration,
                         togglePlayback: { player.togglePlayback() },
                         next: { player.next() },
-                        open: { showingNowPlaying = true }
+                        open: { showingNowPlaying = true },
+                        close: { isMiniPlayerHidden = true }
                     )
                     .padding(.horizontal, 12)
-                    .padding(.top, 8)
-                    .padding(.bottom, 6)
-                    .background(.black.opacity(0.82))
+                    .padding(.bottom, 58)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
-            .animation(.easeInOut(duration: 0.2), value: player.currentTrack?.id)
+            .animation(.easeInOut(duration: 0.18), value: player.currentTrack?.id)
+            .animation(.easeOut(duration: 0.16), value: isMiniPlayerHidden)
+            .onChange(of: player.currentTrack?.id) { _ in
+                isMiniPlayerHidden = false
+            }
             .sheet(isPresented: $showingNowPlaying) {
                 NowPlayingView(player: player, library: library)
             }
             .onAppear {
                 player.onTrackStarted = { library.recordPlayback($0) }
                 player.onListeningTime = { track, seconds in library.recordListening(track, seconds: seconds) }
+                player.onArtworkRequested = { track in
+                    guard let url = library.artworkURL(for: track) else { return nil }
+                    return UIImage(contentsOfFile: url.path)
+                }
             }
             .fileImporter(isPresented: $showingImporter,
                           allowedContentTypes: [.audio, .mp3, .mpeg4Audio],
@@ -524,6 +533,7 @@ private struct RecentView: View {
                 } else {
                     List(library.recentTracks) { track in
                         TrackRow(track: track, isCurrent: player.currentTrack?.id == track.id,
+                                 artworkURL: library.artworkURL(for: track),
                                  play: { player.play(library.recentTracks, startingAt: library.recentTracks.firstIndex(of: track) ?? 0, fileURL: library.fileURL) },
                                  favorite: { library.toggleFavorite(track) })
                     }.listStyle(.insetGrouped)
@@ -731,6 +741,7 @@ private struct MiniPlayer: View {
     var togglePlayback: () -> Void
     var next: () -> Void
     var open: () -> Void
+    var close: () -> Void
 
     private var progress: CGFloat {
         guard duration.isFinite, duration > 0 else { return 0 }
@@ -777,6 +788,16 @@ private struct MiniPlayer: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Следующий трек")
+
+                Button(action: close) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(.white.opacity(0.55))
+                        .frame(width: 24, height: 38)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Скрыть мини-плеер")
             }
 
             GeometryReader { geometry in
@@ -1005,43 +1026,7 @@ private struct NowPlayingView: View {
                         .buttonStyle(.plain)
                         .padding(.top, 2)
 
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack {
-                                Text("СКОРОСТЬ ВОСПРОИЗВЕДЕНИЯ")
-                                    .font(.caption2.weight(.bold))
-                                    .tracking(1.2)
-                                    .foregroundStyle(.white.opacity(0.42))
-                                Spacer()
-                                Text(String(format: "%.2g×", player.playbackRate))
-                                    .font(.caption.weight(.semibold).monospacedDigit())
-                                    .foregroundStyle(.white.opacity(0.8))
-                            }
-                            Picker("Скорость", selection: $player.playbackRate) {
-                                Text("0.75×").tag(Float(0.75))
-                                Text("1×").tag(Float(1))
-                                Text("1.25×").tag(Float(1.25))
-                                Text("1.5×").tag(Float(1.5))
-                                Text("2×").tag(Float(2))
-                            }
-                            .pickerStyle(.segmented)
-                            .tint(.white)
 
-                            Text("ИЗМЕНЕНИЕ ТОНА")
-                                .font(.caption2.weight(.bold))
-                                .tracking(1.2)
-                                .foregroundStyle(.white.opacity(0.42))
-                                .padding(.top, 4)
-                            Picker("Изменение тона", selection: $player.pitchMode) {
-                                ForEach(PlaybackPitchMode.allCases) { mode in
-                                    Text(mode.title).tag(mode)
-                                }
-                            }
-                            .pickerStyle(.segmented)
-                            .tint(.white)
-                        }
-                        .padding(.horizontal, 28)
-                        .padding(.top, 3)
-                        .padding(.bottom, 24)
                     }
                     .frame(maxWidth: 520)
                     .frame(maxWidth: .infinity)
@@ -1052,6 +1037,7 @@ private struct NowPlayingView: View {
         .sheet(isPresented: $showingQueue) {
             PlaybackQueueView(player: player)
         }
+        .presentationDragIndicator(.visible)
     }
 }
 
