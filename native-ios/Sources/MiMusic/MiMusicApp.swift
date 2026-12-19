@@ -6,11 +6,11 @@ struct MiMusicApp: App {
     @StateObject private var library = LibraryStore()
     @StateObject private var player = PlayerEngine()
     @State private var showingImporter = false
-    @State private var selectedTab = 0
+    @State private var showingNowPlaying = false
 
     var body: some Scene {
         WindowGroup {
-            TabView(selection: $selectedTab) {
+            TabView {
                 LibraryView(library: library, player: player, showingImporter: $showingImporter)
                     .tabItem { Label("Медиатека", systemImage: "music.note.list") }
                     .tag(0)
@@ -23,12 +23,9 @@ struct MiMusicApp: App {
                 PlaylistsView(library: library, player: player)
                     .tabItem { Label("Плейлисты", systemImage: "square.stack") }
                     .tag(3)
-                NowPlayingView(player: player)
-                    .tabItem { Label("Сейчас", systemImage: "waveform") }
-                    .tag(4)
                 SettingsView(library: library)
                     .tabItem { Label("Настройки", systemImage: "slider.horizontal.3") }
-                    .tag(5)
+                    .tag(4)
             }
             .tint(.white)
             .preferredColorScheme(.dark)
@@ -41,7 +38,7 @@ struct MiMusicApp: App {
                         duration: player.duration,
                         togglePlayback: { player.togglePlayback() },
                         next: { player.next() },
-                        open: { selectedTab = 4 }
+                        open: { showingNowPlaying = true }
                     )
                     .padding(.horizontal, 12)
                     .padding(.top, 8)
@@ -51,6 +48,9 @@ struct MiMusicApp: App {
                 }
             }
             .animation(.easeInOut(duration: 0.2), value: player.currentTrack?.id)
+            .sheet(isPresented: $showingNowPlaying) {
+                NowPlayingView(player: player)
+            }
             .onAppear { player.onTrackStarted = { library.recordPlayback($0) } }
             .fileImporter(isPresented: $showingImporter,
                           allowedContentTypes: [.audio, .mp3, .mpeg4Audio],
