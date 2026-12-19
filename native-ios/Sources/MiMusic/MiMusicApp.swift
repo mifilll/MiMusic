@@ -58,6 +58,7 @@ struct MiMusicApp: App {
             }
             .sheet(isPresented: $showingNowPlaying) {
                 NowPlayingView(player: player, library: library)
+                    .presentationDragIndicator(.visible)
             }
             .onAppear {
                 player.onTrackStarted = { library.recordPlayback($0) }
@@ -854,6 +855,8 @@ private struct NowPlayingView: View {
     @ObservedObject var library: LibraryStore
     @State private var showingQueue = false
     @State private var selectedArtwork: PhotosPickerItem?
+    @State private var isScrubbing = false
+    @State private var scrubTime: TimeInterval = 0
 
     var body: some View {
         NavigationStack {
@@ -955,10 +958,19 @@ private struct NowPlayingView: View {
                         VStack(spacing: 7) {
                             Slider(
                                 value: Binding(
-                                    get: { player.currentTime },
-                                    set: { player.seek(to: $0) }
+                                    get: { isScrubbing ? scrubTime : player.currentTime },
+                                    set: { scrubTime = $0 }
                                 ),
-                                in: 0...max(player.duration, 1)
+                                in: 0...max(player.duration, 1),
+                                onEditingChanged: { editing in
+                                    if editing {
+                                        scrubTime = player.currentTime
+                                        isScrubbing = true
+                                    } else {
+                                        player.seek(to: scrubTime)
+                                        isScrubbing = false
+                                    }
+                                }
                             )
                             .tint(.white)
                             .disabled(player.currentTrack == nil)
