@@ -60,7 +60,10 @@ struct MiMusicApp: App {
                     .presentationDragIndicator(.visible)
             }
             .onAppear {
-                player.onTrackStarted = { library.recordPlayback($0) }
+                player.onTrackStarted = { track in
+                    library.recordPlayback(track)
+                    isMiniPlayerHidden = false
+                }
                 player.onListeningTime = { track, seconds in library.recordListening(track, seconds: seconds) }
                 player.onArtworkRequested = { track in
                     guard let url = library.artworkURL(for: track) else { return nil }
