@@ -514,37 +514,46 @@ final class LibraryStore: ObservableObject {
         lastLibraryImportSummary = summary
     }
 
-    func exportBackup() -> URL? {
-        var entries: [(String, Data)] = []
-        guard let libraryData = try? JSONEncoder.pretty.encode(tracks),
-              let playlistData = try? JSONEncoder.pretty.encode(playlists),
-              let recentData = try? JSONEncoder().encode(recentTrackIDs),
-              let artistData = try? JSONEncoder.pretty.encode(artistProfiles) else { return nil }
-        entries.append(("metadata/library.json", libraryData))
-        entries.append(("metadata/playlists.json", playlistData))
-        entries.append(("metadata/recent.json", recentData))
-        entries.append(("metadata/artists.json", artistData))
-
+    func exportBackup() async -> URL? {
+        // Snapshot observable state on the main actor; file IO, encoding and ZIP assembly
+        // run on a utility executor so a large library cannot freeze the settings screen.
+        let libraryTracks = tracks
+        let libraryPlaylists = playlists
+        let recentIDs = recentTrackIDs
+        let profiles = artistProfiles
         let folders: [(String, URL)] = [
             ("Audio", audioDirectory), ("Artwork", artworkDirectory),
             ("PlaylistArtwork", playlistArtworkDirectory), ("ArtistArtwork", artistArtworkDirectory)
         ]
-        for (prefix, folder) in folders {
-            guard let urls = try? FileManager.default.contentsOfDirectory(
-                at: folder, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles]
-            ) else { continue }
-            for file in urls {
-                guard (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
-                      let data = try? Data(contentsOf: file) else { continue }
-                entries.append(("\(prefix)/\(file.lastPathComponent)", data))
-            }
-        }
 
-        guard let archive = ZIPStoreArchive.create(entries) else { return nil }
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("MiMusic-Backup-\(Int(Date().timeIntervalSince1970)).zip")
-        do { try archive.write(to: url, options: .atomic); return url }
-        catch { print("Backup export failed: \(error)"); return nil }
+        return await Task.detached(priority: .utility) {
+            var entries: [(String, Data)] = []
+            guard let libraryData = try? JSONEncoder.pretty.encode(libraryTracks),
+                  let playlistData = try? JSONEncoder.pretty.encode(libraryPlaylists),
+                  let recentData = try? JSONEncoder().encode(recentIDs),
+                  let artistData = try? JSONEncoder.pretty.encode(profiles) else { return nil }
+            entries.append(("metadata/library.json", libraryData))
+            entries.append(("metadata/playlists.json", playlistData))
+            entries.append(("metadata/recent.json", recentData))
+            entries.append(("metadata/artists.json", artistData))
+
+            for (prefix, folder) in folders {
+                guard let urls = try? FileManager.default.contentsOfDirectory(
+                    at: folder, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles]
+                ) else { continue }
+                for file in urls {
+                    guard (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
+                          let data = try? Data(contentsOf: file) else { continue }
+                    entries.append(("\\(prefix)/\\(file.lastPathComponent)", data))
+                }
+            }
+
+            guard let archive = ZIPStoreArchive.create(entries) else { return nil }
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent("MiMusic-Backup-\\(Int(Date().timeIntervalSince1970)).zip")
+            do { try archive.write(to: url, options: .atomic); return url }
+            catch { print("Backup export failed: \\(error)"); return nil }
+        }.value
     }
 
     func importBackup(from url: URL) {
