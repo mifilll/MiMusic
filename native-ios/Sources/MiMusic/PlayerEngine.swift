@@ -42,6 +42,7 @@ final class PlayerEngine: ObservableObject {
     var onListeningTime: ((Track, TimeInterval) -> Void)?
     private var previousProgressTime: TimeInterval?
     private var lastNowPlayingInfoUpdate: TimeInterval = 0
+    private var isSeekingInteractively = false
 
     init() {
         let defaults = UserDefaults.standard
@@ -63,7 +64,9 @@ final class PlayerEngine: ObservableObject {
                     }
                 }
                 self.previousProgressTime = newTime
-                self.currentTime = newTime
+                if !self.isSeekingInteractively {
+                    self.currentTime = newTime
+                }
                 if let itemDuration = self.player.currentItem?.duration.seconds,
                    itemDuration.isFinite && itemDuration > 0 {
                     self.duration = itemDuration
@@ -127,8 +130,35 @@ final class PlayerEngine: ObservableObject {
 
     func seek(to seconds: TimeInterval) {
         let target = CMTime(seconds: max(0, min(seconds, duration)), preferredTimescale: 600)
-        let tolerance = CMTime(seconds: 0.05, preferredTimescale: 600)
-        player.seek(to: target, toleranceBefore: tolerance, toleranceAfter: tolerance)
+        let tolerance = CMTime(seconds: 0.15, preferredTimescale: 600)
+        player.seek(to: target, toleranceBefore: tolerance, toleranceAfter: tolerance) { [weak self] finished in
+            guard finished else { return }
+            Task { @MainActor in
+                guard let self, !self.isSeekingInteractively else { return }
+                self.currentTime = target.seconds
+                self.previousProgressTime = target.seconds
+                self.updatePlaybackState()
+            }
+        }
+    }
+
+    func beginInteractiveSeek() {
+        isSeekingInteractively = true
+    }
+
+    func endInteractiveSeek(at seconds: TimeInterval) {
+        let target = CMTime(seconds: max(0, min(seconds, duration)), preferredTimescale: 600)
+        let tolerance = CMTime(seconds: 0.15, preferredTimescale: 600)
+        player.seek(to: target, toleranceBefore: tolerance, toleranceAfter: tolerance) { [weak self] finished in
+            guard finished else { return }
+            Task { @MainActor in
+                guard let self else { return }
+                self.isSeekingInteractively = false
+                self.currentTime = target.seconds
+                self.previousProgressTime = target.seconds
+                self.updatePlaybackState()
+            }
+        }
     }
 
     func next() {
