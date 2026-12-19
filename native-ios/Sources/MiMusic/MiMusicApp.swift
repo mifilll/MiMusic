@@ -71,6 +71,11 @@ struct MiMusicApp: App {
                     library.flushListeningStats()
                 }
             }
+            .onChange(of: player.isPlaying) { isPlaying in
+                if !isPlaying {
+                    library.flushListeningStats()
+                }
+            }
             .sheet(isPresented: $showingNowPlaying) {
                 NowPlayingView(player: player, progress: player.progress, library: library)
                     .presentationDragIndicator(.visible)
@@ -387,12 +392,6 @@ private struct LibraryView: View {
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $library.searchText, prompt: "Трек, исполнитель или альбом")
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Text("MiMusic")
-                        .font(.system(size: 23, weight: .bold, design: .rounded))
-                        .tracking(-0.7)
-                        .foregroundStyle(.white)
-                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button {
@@ -692,23 +691,13 @@ private struct ArtistDetailView: View {
         List {
             Section {
                 VStack(spacing: 12) {
-                    ZStack(alignment: .bottomTrailing) {
-                        ArtworkThumbnail(
-                            url: library.artistArtworkURL(for: artist),
-                            fallback: "person.fill",
-                            prominentFallback: true
-                        )
-                        .frame(width: 112, height: 112)
-                        .clipShape(Circle())
-                        PhotosPicker(selection: $selectedArtistPhoto, matching: .images) {
-                            Image(systemName: "pencil")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(.black)
-                                .frame(width: 30, height: 30)
-                                .background(.white, in: Circle())
-                        }
-                        .offset(x: 2, y: 2)
-                    }
+                    ArtworkThumbnail(
+                        url: library.artistArtworkURL(for: artist),
+                        fallback: "person.fill",
+                        prominentFallback: true
+                    )
+                    .frame(width: 112, height: 112)
+                    .clipShape(Circle())
                     Text(artist).font(.title2.bold())
                     Text("\(artistTracks.count) треков")
                         .font(.caption).foregroundStyle(.secondary)
@@ -731,7 +720,14 @@ private struct ArtistDetailView: View {
                             .background(.white, in: Capsule())
                             .foregroundStyle(.black)
                     }
+                    .buttonStyle(.borderedProminent)
                     .disabled(artistTracks.isEmpty)
+                    PhotosPicker(selection: $selectedArtistPhoto, matching: .images) {
+                        Label("Изменить фото артиста", systemImage: "photo")
+                            .font(.caption.weight(.medium))
+                    }
+                    .buttonStyle(.bordered)
+                    .padding(.top, 2)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
@@ -764,7 +760,9 @@ private struct ArtistDetailView: View {
 }
 
 private func listeningDuration(_ seconds: TimeInterval) -> String {
-    let minutes = Int(max(0, seconds) / 60)
+    let safeSeconds = max(0, seconds)
+    if safeSeconds < 60 { return "\(Int(safeSeconds)) сек" }
+    let minutes = Int(safeSeconds / 60)
     if minutes < 60 { return "\(minutes) мин" }
     return "\(minutes / 60) ч \(minutes % 60) мин"
 }
@@ -1224,7 +1222,7 @@ private struct MiniPlayer: View {
     let artworkURL: URL?
     @ObservedObject var progress: PlayerProgress
     @State private var accentColor = Color(red: 0.40, green: 0.72, blue: 0.92)
-    @GestureState private var dragOffset: CGSize = .zero
+    @GestureState private var dragOffset: CGFloat = 0
     var togglePlayback: () -> Void
     var next: () -> Void
     var open: () -> Void
@@ -1236,7 +1234,19 @@ private struct MiniPlayer: View {
     }
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 7) {
+            Capsule()
+                .fill(.white.opacity(0.30))
+                .frame(width: 34, height: 4)
+                .frame(maxWidth: .infinity)
+                .frame(height: 12)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 3)
+                        .onEnded { value in
+                            if value.translation.height > 12 { close() }
+                        }
+                )
             HStack(spacing: 11) {
                 Button(action: open) {
                     HStack(spacing: 11) {
@@ -1300,16 +1310,16 @@ private struct MiniPlayer: View {
         .shadow(color: .black.opacity(0.30), radius: 14, y: 5)
         .shadow(color: accentColor.opacity(0.12), radius: 18, y: 3)
         .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .offset(y: max(0, dragOffset.height))
-        .highPriorityGesture(
-            DragGesture(minimumDistance: 12, coordinateSpace: .global)
+        .offset(y: max(0, dragOffset))
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 8, coordinateSpace: .global)
                 .updating($dragOffset) { value, state, _ in
                     guard abs(value.translation.height) > abs(value.translation.width) else { return }
-                    state = value.translation
+                    state = max(0, value.translation.height)
                 }
                 .onEnded { value in
                     let vertical = value.translation.height
-                    guard vertical > 42, vertical > abs(value.translation.width) * 1.15 else { return }
+                    guard vertical > 28, vertical > abs(value.translation.width) else { return }
                     close()
                 }
         )
@@ -1628,7 +1638,7 @@ private struct NowPlayingView: View {
             // ArtworkBackdrop updates the sampled accent as the image changes.
         }
         .sheet(isPresented: $showingQueue) {
-            PlaybackQueueView(player: player)
+            PlaybackQueueView(player: player, library: library)
         }
         .presentationDragIndicator(.visible)
     }
@@ -1738,6 +1748,7 @@ private enum ArtworkPalette {
 
 private struct PlaybackQueueView: View {
     @ObservedObject var player: PlayerEngine
+    @ObservedObject var library: LibraryStore
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -1745,12 +1756,18 @@ private struct PlaybackQueueView: View {
             List {
                 Section {
                     if let current = player.currentTrack {
-                        VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 13) {
+                            ArtworkThumbnail(url: library.artworkURL(for: current), fallback: "waveform", prominentFallback: true, maxPixelSize: 144)
+                                .frame(width: 62, height: 62)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            VStack(alignment: .leading, spacing: 4) {
                             Text("СЕЙЧАС ИГРАЕТ")
                                 .font(.caption2.weight(.bold))
                                 .foregroundStyle(.secondary)
                             Text(current.title).font(.headline)
                             Text(current.artist).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 0)
                         }
                         .padding(.vertical, 4)
                     }
@@ -1762,9 +1779,9 @@ private struct PlaybackQueueView: View {
                                 player.playQueuedTrack(at: index)
                             } label: {
                                 HStack(spacing: 12) {
-                                    Image(systemName: track.id == player.queueCurrentTrackID ? "waveform" : "music.note")
-                                        .foregroundStyle(track.id == player.queueCurrentTrackID ? .primary : .secondary)
-                                        .frame(width: 28)
+                                    ArtworkThumbnail(url: library.artworkURL(for: track), fallback: "waveform", prominentFallback: true, maxPixelSize: 128)
+                                        .frame(width: 48, height: 48)
+                                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(track.title)
                                             .foregroundStyle(.primary)
