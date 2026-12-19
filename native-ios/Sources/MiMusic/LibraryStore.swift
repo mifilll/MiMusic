@@ -9,6 +9,9 @@ final class LibraryStore: ObservableObject {
         didSet { updateFilteredTracks() }
     }
     @Published private(set) var filteredTracks: [Track] = []
+    @Published private(set) var favoriteTracks: [Track] = []
+    @Published private(set) var artists: [String] = []
+    @Published private(set) var albums: [String] = []
     @Published private(set) var playlists: [MusicPlaylist] = []
     @Published var searchText = "" {
         didSet { updateFilteredTracks() }
@@ -28,6 +31,8 @@ final class LibraryStore: ObservableObject {
     private let artistArtworkDirectory: URL
     private var recentTrackIDs: [UUID] = []
     private var trackLookup: [UUID: Track] = [:]
+    private var artistTrackLookup: [String: [Track]] = [:]
+    private var albumTrackLookup: [String: [Track]] = [:]
     private var pendingListeningSeconds: TimeInterval = 0
 
     init() {
@@ -53,6 +58,38 @@ final class LibraryStore: ObservableObject {
 
     private func updateFilteredTracks() {
         trackLookup = Dictionary(uniqueKeysWithValues: tracks.map { ($0.id, $0) })
+        favoriteTracks = tracks.filter(\.isFavorite)
+
+        var artistNamesByKey: [String: String] = [:]
+        var artistTracksByKey: [String: [Track]] = [:]
+        var albumTracksByKey: [String: [Track]] = [:]
+        var albumNamesByKey: [String: String] = [:]
+
+        for track in tracks {
+            for artist in Set(artistNames(for: track).map(lookupKey(for:))) {
+                artistNamesByKey[artist] = artistNamesByKey[artist] ?? artistNames(for: track).first {
+                    lookupKey(for: $0) == artist
+                }
+                artistTracksByKey[artist, default: []].append(track)
+            }
+
+            let album = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !album.isEmpty && album != "Unknown Album" {
+                let key = lookupKey(for: album)
+                albumNamesByKey[key] = albumNamesByKey[key] ?? album
+                albumTracksByKey[key, default: []].append(track)
+            }
+        }
+
+        artistTrackLookup = artistTracksByKey
+        albumTrackLookup = albumTracksByKey
+        artists = artistNamesByKey.values.sorted {
+            $0.localizedCaseInsensitiveCompare($1) == .orderedAscending
+        }
+        albums = albumNamesByKey.values.sorted {
+            $0.localizedCaseInsensitiveCompare($1) == .orderedAscending
+        }
+
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else {
             filteredTracks = tracks
@@ -65,30 +102,16 @@ final class LibraryStore: ObservableObject {
         }
     }
 
-    var favoriteTracks: [Track] { tracks.filter(\.isFavorite) }
-
-    var artists: [String] {
-        Array(Set(tracks.flatMap(artistNames(for:)))).sorted {
-            $0.localizedCaseInsensitiveCompare($1) == .orderedAscending
-        }
-    }
-
-    var albums: [String] {
-        Array(Set(tracks.map(\.album).filter {
-            !$0.isEmpty && $0 != "Unknown Album"
-        })).sorted {
-            $0.localizedCaseInsensitiveCompare($1) == .orderedAscending
-        }
+    private func lookupKey(for value: String) -> String {
+        value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
     func tracks(byArtist artist: String) -> [Track] {
-        tracks.filter { artistNames(for: $0).contains {
-            $0.localizedCaseInsensitiveCompare(artist) == .orderedSame
-        }}
+        artistTrackLookup[lookupKey(for: artist)] ?? []
     }
 
     func tracks(inAlbum album: String) -> [Track] {
-        tracks.filter { $0.album.localizedCaseInsensitiveCompare(album) == .orderedSame }
+        albumTrackLookup[lookupKey(for: album)] ?? []
     }
 
     private func artistNames(for track: Track) -> [String] {
@@ -292,8 +315,7 @@ final class LibraryStore: ObservableObject {
     }
 
     private func refreshRecentTracks() {
-        let byID = Dictionary(uniqueKeysWithValues: tracks.map { ($0.id, $0) })
-        recentTracks = recentTrackIDs.compactMap { byID[$0] }
+        recentTracks = recentTrackIDs.compactMap { trackLookup[$0] }
     }
 
     private func saveRecentTracks() {
