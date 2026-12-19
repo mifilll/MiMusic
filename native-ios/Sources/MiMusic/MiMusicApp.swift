@@ -1272,8 +1272,11 @@ private struct SettingsView: View {
                 }
                 Section("Полная резервная копия") {
                     Button {
-                        backupURL = library.exportBackup()
-                        showingBackupExport = backupURL != nil
+                        Task {
+                            let exportedURL = await library.exportBackup()
+                            backupURL = exportedURL
+                            showingBackupExport = exportedURL != nil
+                        }
                     } label: {
                         Label("Создать ZIP-копию", systemImage: "archivebox")
                     }
