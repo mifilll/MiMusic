@@ -321,8 +321,8 @@ private struct LibraryView: View {
                             .tracking(1.5)
                             .foregroundStyle(.white.opacity(0.58))
                         Text(library.tracks.isEmpty ? "Начни с любимого." : "Всё, что ты сохранил.")
-                            .font(.system(size: 24, weight: .bold, design: .rounded))
-                            .tracking(-0.65)
+                            .font(.system(size: 22, weight: .bold, design: .rounded))
+                            .tracking(-0.55)
                             .foregroundStyle(.white)
                             .multilineTextAlignment(.leading)
                             .lineLimit(2)
@@ -1435,8 +1435,10 @@ private struct MiniPlayer: View {
                         open()
                     }
 
-                    // Keep the tap guard alive through the release event.
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    // SwiftUI may deliver the child Button action after the
+                    // parent drag's onEnded callback. Keep the tap suppressed
+                    // beyond both gesture resolution and the swipe-out animation.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) {
                         didDrag = false
                     }
                 }
