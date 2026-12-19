@@ -35,6 +35,15 @@ struct MiMusicApp: App {
             }
             .tint(.white)
             .preferredColorScheme(.dark)
+            .allowsHitTesting(!library.isLoading)
+            .overlay {
+                if library.isLoading {
+                    ProgressView("Загрузка медиатеки…")
+                        .padding(.horizontal, 22)
+                        .padding(.vertical, 16)
+                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
+            }
             .overlay(alignment: .topTrailing) {
                 TelegramBanner()
                     .padding(.top, 8)
