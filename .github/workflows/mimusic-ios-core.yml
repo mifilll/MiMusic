@@ -21,7 +21,7 @@ jobs:
       - name: Run core model tests
         run: |
           mkdir -p build
-          xcrun swiftc native-ios/Sources/MiMusic/Track.swift native-ios/Tests/TrackModelTests.swift -o build/track-model-tests
+          xcrun swiftc native-ios/Sources/MiMusic/Track.swift native-ios/Sources/MiMusic/PlaybackQueue.swift native-ios/Tests/TrackModelTests.swift -o build/track-model-tests
           ./build/track-model-tests
       - name: Build iOS Simulator app
         run: |
