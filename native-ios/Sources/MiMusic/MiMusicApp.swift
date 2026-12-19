@@ -39,8 +39,7 @@ struct MiMusicApp: App {
                         track: track,
                         isPlaying: player.isPlaying,
                         artworkURL: library.artworkURL(for: track),
-                        currentTime: player.currentTime,
-                        duration: player.duration,
+                        progress: player.progress,
                         togglePlayback: { player.togglePlayback() },
                         next: { player.next() },
                         open: { showingNowPlaying = true },
@@ -57,7 +56,7 @@ struct MiMusicApp: App {
                 isMiniPlayerHidden = false
             }
             .sheet(isPresented: $showingNowPlaying) {
-                NowPlayingView(player: player, library: library)
+                NowPlayingView(player: player, progress: player.progress, library: library)
                     .presentationDragIndicator(.visible)
             }
             .onAppear {
@@ -738,16 +737,15 @@ private struct MiniPlayer: View {
     let track: Track
     let isPlaying: Bool
     let artworkURL: URL?
-    let currentTime: TimeInterval
-    let duration: TimeInterval
+    @ObservedObject var progress: PlayerProgress
     var togglePlayback: () -> Void
     var next: () -> Void
     var open: () -> Void
     var close: () -> Void
 
     private var progress: CGFloat {
-        guard duration.isFinite, duration > 0 else { return 0 }
-        return CGFloat(min(max(currentTime / duration, 0), 1))
+        guard progress.duration.isFinite, progress.duration > 0 else { return 0 }
+        return CGFloat(min(max(progress.currentTime / progress.duration, 0), 1))
     }
 
     var body: some View {
@@ -791,15 +789,6 @@ private struct MiniPlayer: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Следующий трек")
 
-                Button(action: close) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(.white.opacity(0.55))
-                        .frame(width: 24, height: 38)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Скрыть мини-плеер")
             }
 
             GeometryReader { geometry in
@@ -820,6 +809,16 @@ private struct MiniPlayer: View {
                 .stroke(.white.opacity(0.10), lineWidth: 1)
         }
         .shadow(color: .black.opacity(0.28), radius: 14, y: 5)
+        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 14)
+                .onEnded { value in
+                    if value.translation.height > 28 {
+                        close()
+                    }
+                }
+        )
+        .accessibilityHint("Смахни вниз, чтобы скрыть мини-плеер")
     }
 }
 
@@ -853,6 +852,7 @@ private struct MiniArtwork: View {
 
 private struct NowPlayingView: View {
     @ObservedObject var player: PlayerEngine
+    @ObservedObject var progress: PlayerProgress
     @ObservedObject var library: LibraryStore
     @State private var showingQueue = false
     @State private var selectedArtwork: PhotosPickerItem?
@@ -959,13 +959,13 @@ private struct NowPlayingView: View {
                         VStack(spacing: 7) {
                             Slider(
                                 value: Binding(
-                                    get: { isScrubbing ? scrubTime : player.currentTime },
+                                    get: { isScrubbing ? scrubTime : progress.currentTime },
                                     set: { scrubTime = $0 }
                                 ),
-                                in: 0...max(player.duration, 1),
+                                in: 0...max(progress.duration, 1),
                                 onEditingChanged: { editing in
                                     if editing {
-                                        scrubTime = player.currentTime
+                                        scrubTime = progress.currentTime
                                         isScrubbing = true
                                     } else {
                                         player.seek(to: scrubTime)
@@ -977,9 +977,9 @@ private struct NowPlayingView: View {
                             .disabled(player.currentTrack == nil)
 
                             HStack {
-                                Text(timeString(player.currentTime))
+                                Text(timeString(progress.currentTime))
                                 Spacer()
-                                Text("-" + timeString(max(0, player.duration - player.currentTime)))
+                                Text("-" + timeString(max(0, progress.duration - progress.currentTime)))
                             }
                             .font(.caption2.monospacedDigit())
                             .foregroundStyle(.white.opacity(0.48))
