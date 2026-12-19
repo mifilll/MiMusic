@@ -128,6 +128,8 @@ final class PlayerEngine: ObservableObject {
         duration = 0
         previousProgressTime = nil
         lastNowPlayingInfoUpdate = 0
+        playbackQueue.replace(with: [], startingAt: 0)
+        refreshQueueSnapshot()
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         MPNowPlayingInfoCenter.default().playbackState = .stopped
     }
