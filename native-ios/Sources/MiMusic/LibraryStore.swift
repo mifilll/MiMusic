@@ -5,9 +5,14 @@ import SwiftUI
 
 @MainActor
 final class LibraryStore: ObservableObject {
-    @Published private(set) var tracks: [Track] = []
+    @Published private(set) var tracks: [Track] = [] {
+        didSet { updateFilteredTracks() }
+    }
+    @Published private(set) var filteredTracks: [Track] = []
     @Published private(set) var playlists: [MusicPlaylist] = []
-    @Published var searchText = ""
+    @Published var searchText = "" {
+        didSet { updateFilteredTracks() }
+    }
     @Published private(set) var lastImportSummary: String?
     @Published private(set) var lastLibraryImportSummary: String?
     @Published private(set) var recentTracks: [Track] = []
@@ -42,14 +47,19 @@ final class LibraryStore: ObservableObject {
         try? FileManager.default.createDirectory(at: playlistArtworkDirectory, withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(at: artistArtworkDirectory, withIntermediateDirectories: true)
         load()
+        updateFilteredTracks()
     }
 
-    var filteredTracks: [Track] {
-        guard !searchText.isEmpty else { return tracks }
-        return tracks.filter {
-            $0.title.localizedCaseInsensitiveContains(searchText) ||
-            $0.artist.localizedCaseInsensitiveContains(searchText) ||
-            $0.album.localizedCaseInsensitiveContains(searchText)
+    private func updateFilteredTracks() {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else {
+            filteredTracks = tracks
+            return
+        }
+        filteredTracks = tracks.filter {
+            $0.title.localizedCaseInsensitiveContains(query) ||
+            $0.artist.localizedCaseInsensitiveContains(query) ||
+            $0.album.localizedCaseInsensitiveContains(query)
         }
     }
 
