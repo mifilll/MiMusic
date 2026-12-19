@@ -91,7 +91,7 @@ final class LibraryStore: ObservableObject {
                     loadedProfiles = decoded
                 }
 
-                let availableIDs = Set(loadedTracks.map(\\.id))
+                let availableIDs = Set(loadedTracks.map(\.id))
                 loadedRecentIDs = loadedRecentIDs.filter { availableIDs.contains($0) }
                 return (tracks: loadedTracks, playlists: loadedPlaylists,
                         recentIDs: loadedRecentIDs, profiles: loadedProfiles)
