@@ -1507,18 +1507,18 @@ private struct ArtworkBackdrop: View {
 
 private enum ArtworkPalette {
     private static let context = CIContext(options: [.cacheIntermediates: false])
+    private static let fallback = Color(red: 0.40, green: 0.72, blue: 0.92)
 
     static func averageColor(from image: UIImage?) -> Color {
         guard let image,
               let input = CIImage(image: image),
               let filter = CIFilter(name: "CIAreaAverage") else {
-            return Color(red: 0.40, green: 0.72, blue: 0.92)
+            return fallback
         }
         filter.setValue(input, forKey: kCIInputImageKey)
         filter.setValue(CIVector(cgRect: input.extent), forKey: kCIInputExtentKey)
-        guard let output = filter.outputImage else {
-            return Color(red: 0.40, green: 0.72, blue: 0.92)
-        }
+        guard let output = filter.outputImage else { return fallback }
+
         var pixel = [UInt8](repeating: 0, count: 4)
         context.render(
             output,
@@ -1528,12 +1528,29 @@ private enum ArtworkPalette {
             format: .RGBA8,
             colorSpace: CGColorSpaceCreateDeviceRGB()
         )
-        let red = Double(pixel[0]) / 255
-        let green = Double(pixel[1]) / 255
-        let blue = Double(pixel[2]) / 255
-        return Color(red: min(1, red * 1.18 + 0.02),
-                     green: min(1, green * 1.18 + 0.02),
-                     blue: min(1, blue * 1.18 + 0.02))
+
+        let average = UIColor(
+            red: CGFloat(pixel[0]) / 255,
+            green: CGFloat(pixel[1]) / 255,
+            blue: CGFloat(pixel[2]) / 255,
+            alpha: 1
+        )
+        var hue: CGFloat = 0
+        var saturation: CGFloat = 0
+        var brightness: CGFloat = 0
+        var alpha: CGFloat = 1
+        average.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha)
+
+        // Neutral or almost-black covers need a restrained fallback accent;
+        // otherwise boost the cover's own hue so the glow remains visible.
+        guard saturation >= 0.12, brightness >= 0.12 else { return fallback }
+        let vividness = min(0.78, max(0.42, saturation * 1.42))
+        let glowBrightness = min(0.88, max(0.56, brightness * 1.18))
+        return Color(
+            hue: Double(hue),
+            saturation: Double(vividness),
+            brightness: Double(glowBrightness)
+        )
     }
 }
 
