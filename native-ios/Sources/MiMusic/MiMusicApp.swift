@@ -395,22 +395,30 @@ private struct MiniPlayer: View {
 }
 
 private struct MiniArtwork: View {
+    let url: URL?
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [Color(red: 0.34, green: 0.38, blue: 0.50),
-                                 Color(red: 0.12, green: 0.14, blue: 0.22)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-            Image(systemName: "waveform")
-                .font(.system(size: 19, weight: .medium))
-                .foregroundStyle(.white.opacity(0.92))
+        Group {
+            if let url, let image = UIImage(contentsOfFile: url.path) {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [Color(red: 0.34, green: 0.38, blue: 0.50),
+                                         Color(red: 0.12, green: 0.14, blue: 0.22)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                    Image(systemName: "waveform")
+                        .font(.system(size: 19, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.92))
+                }
+            }
         }
         .frame(width: 44, height: 44)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }
 
