@@ -1042,9 +1042,9 @@ private struct NowPlayingView: View {
                             .disabled(player.currentTrack == nil)
 
                             HStack {
-                                Text(timeString(progress.currentTime))
+                                Text(timeString(isScrubbing ? scrubTime : progress.currentTime))
                                 Spacer()
-                                Text("-" + timeString(max(0, progress.duration - progress.currentTime)))
+                                Text("-" + timeString(max(0, progress.duration - (isScrubbing ? scrubTime : progress.currentTime))))
                             }
                             .font(.caption2.monospacedDigit())
                             .foregroundStyle(.white.opacity(0.48))
