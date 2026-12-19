@@ -175,47 +175,75 @@ final class LibraryStore: ObservableObject {
     }
 
     func importFiles(_ urls: [URL]) {
-        let supportedExtensions: Set<String> = ["mp3", "m4a", "aac", "wav", "aif", "aiff", "caf", "flac", "mp4"]
-        var imported = 0
-        var skipped = 0
-        var importedTracks: [Track] = []
-        var metadataJobs: [(UUID, URL)] = []
-
-        for source in urls {
-            guard supportedExtensions.contains(source.pathExtension.lowercased()) else {
-                skipped += 1
-                continue
-            }
-
-            let hasAccess = source.startAccessingSecurityScopedResource()
-            defer { if hasAccess { source.stopAccessingSecurityScopedResource() } }
-            let destinationName = UUID().uuidString + "-" + source.lastPathComponent
-            let destination = audioDirectory.appendingPathComponent(destinationName)
-            do {
-                try FileManager.default.copyItem(at: source, to: destination)
-                let track = Track(title: source.deletingPathExtension().lastPathComponent, fileName: destinationName)
-                importedTracks.append(track)
-                metadataJobs.append((track.id, destination))
-                imported += 1
-            } catch {
-                skipped += 1
-                print("Import failed for \(source.lastPathComponent): \(error)")
-            }
-        }
-
-        if !importedTracks.isEmpty {
-            tracks.append(contentsOf: importedTracks)
-        }
-        for (id, destination) in metadataJobs {
-            Task { await enrichMetadata(for: id, at: destination) }
-        }
-        save()
-        if imported == 0 && skipped == 0 {
+        guard !urls.isEmpty else {
             lastImportSummary = "Не выбраны файлы для импорта."
-        } else if skipped == 0 {
-            lastImportSummary = "Добавлено треков: \(imported)."
-        } else {
-            lastImportSummary = "Добавлено: \(imported). Пропущено: \(skipped). Поддерживаются MP3, M4A, AAC, WAV, AIFF, CAF и FLAC."
+            return
+        }
+
+        let destinationDirectory = audioDirectory
+        Task { @MainActor in
+            let supportedExtensions: Set<String> = ["mp3", "m4a", "aac", "wav", "aif", "aiff", "caf", "flac", "mp4"]
+            let copiedFiles = await Task.detached(priority: .utility) {
+                var copied: [(sourceName: String, title: String, fileName: String)] = []
+                var skipped = 0
+
+                for source in urls {
+                    guard supportedExtensions.contains(source.pathExtension.lowercased()) else {
+                        skipped += 1
+                        continue
+                    }
+
+                    let hasAccess = source.startAccessingSecurityScopedResource()
+                    defer { if hasAccess { source.stopAccessingSecurityScopedResource() } }
+                    let fileName = UUID().uuidString + "-" + source.lastPathComponent
+                    let destination = destinationDirectory.appendingPathComponent(fileName)
+                    do {
+                        try FileManager.default.copyItem(at: source, to: destination)
+                        copied.append((
+                            sourceName: source.lastPathComponent,
+                            title: source.deletingPathExtension().lastPathComponent,
+                            fileName: fileName
+                        ))
+                    } catch {
+                        skipped += 1
+                        print("Import failed for \(source.lastPathComponent): \(error)")
+                    }
+                }
+                return (copied, skipped)
+            }.value
+
+            let importedTracks = copiedFiles.0.map {
+                Track(title: $0.title, fileName: $0.fileName)
+            }
+            if !importedTracks.isEmpty {
+                tracks.append(contentsOf: importedTracks)
+                save()
+                let metadataJobs = importedTracks.map { ($0.id, fileURL(for: $0)) }
+                await enrichMetadataBatch(metadataJobs)
+            }
+
+            let imported = importedTracks.count
+            let skipped = copiedFiles.1
+            if skipped == 0 {
+                lastImportSummary = "Добавлено треков: \(imported)."
+            } else {
+                lastImportSummary = "Добавлено: \(imported). Пропущено: \(skipped). Поддерживаются MP3, M4A, AAC, WAV, AIFF, CAF и FLAC."
+            }
+        }
+    }
+
+    private func enrichMetadataBatch(_ jobs: [(UUID, URL)]) async {
+        await withTaskGroup(of: Void.self) { group in
+            var iterator = jobs.makeIterator()
+            for _ in 0..<min(3, jobs.count) {
+                guard let job = iterator.next() else { break }
+                group.addTask { await self.enrichMetadata(for: job.0, at: job.1) }
+            }
+            while await group.next() != nil {
+                if let job = iterator.next() {
+                    group.addTask { await self.enrichMetadata(for: job.0, at: job.1) }
+                }
+            }
         }
     }
 
