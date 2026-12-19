@@ -11,6 +11,9 @@ final class PlayerEngine: ObservableObject {
     @Published private(set) var duration: TimeInterval = 0
     @Published private(set) var isShuffled = false
     @Published private(set) var repeatMode: RepeatMode = .off
+    @Published private(set) var queueTracks: [Track] = []
+    @Published private(set) var queueCurrentTrackID: UUID?
+    @Published private(set) var queueCurrentPosition: Int?
     @Published var playbackRate: Float = 1.0 {
         didSet {
             if isPlaying { player.rate = playbackRate }
@@ -59,6 +62,7 @@ final class PlayerEngine: ObservableObject {
         repeatMode = playbackQueue.repeatMode
         fileURLProvider = fileURL
         playCurrent()
+        refreshQueueSnapshot()
     }
 
     func togglePlayback() {
@@ -101,6 +105,7 @@ final class PlayerEngine: ObservableObject {
             return
         }
         playCurrent()
+        refreshQueueSnapshot()
     }
 
     func previous() {
@@ -115,16 +120,41 @@ final class PlayerEngine: ObservableObject {
         } else {
             playCurrent()
         }
+        refreshQueueSnapshot()
     }
 
     func toggleShuffle() {
         playbackQueue.toggleShuffle()
         isShuffled = playbackQueue.isShuffled
+        refreshQueueSnapshot()
     }
 
     func cycleRepeatMode() {
         playbackQueue.repeatMode.cycle()
         repeatMode = playbackQueue.repeatMode
+        refreshQueueSnapshot()
+    }
+
+    func playQueuedTrack(at position: Int) {
+        guard playbackQueue.selectPlaybackPosition(position) != nil else { return }
+        playCurrent()
+        refreshQueueSnapshot()
+    }
+
+    func removeQueuedTrack(at position: Int) {
+        let removedCurrent = playbackQueue.orderedTracks.indices.contains(position)
+            && playbackQueue.orderedTracks[position].id == currentTrack?.id
+        guard playbackQueue.removePlaybackTrack(at: position) != nil else { return }
+        if removedCurrent {
+            playCurrent()
+        }
+        refreshQueueSnapshot()
+    }
+
+    private func refreshQueueSnapshot() {
+        queueTracks = playbackQueue.orderedTracks
+        queueCurrentTrackID = playbackQueue.currentTrack?.id
+        queueCurrentPosition = playbackQueue.currentPlaybackPosition
     }
 
     private func playCurrent(remainingAttempts: Int? = nil) {
@@ -153,6 +183,7 @@ final class PlayerEngine: ObservableObject {
         isPlaying = true
         updateNowPlaying(track)
         onTrackStarted?(track)
+        refreshQueueSnapshot()
     }
 
     @objc private func itemEnded() {
@@ -162,6 +193,7 @@ final class PlayerEngine: ObservableObject {
             return
         }
         playCurrent()
+        refreshQueueSnapshot()
     }
 
     private func configureAudioSession() {
