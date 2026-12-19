@@ -49,6 +49,22 @@ struct PlaybackQueue {
         return currentTrack
     }
 
+    mutating func movePlaybackTrack(from source: Int, to destination: Int) {
+        guard playbackOrder.indices.contains(source),
+              (0...playbackOrder.count).contains(destination),
+              source != destination,
+              source != destination - 1 else { return }
+
+        let currentTrackIndex = currentIndex
+        let moved = playbackOrder.remove(at: source)
+        let insertionIndex = source < destination ? destination - 1 : destination
+        playbackOrder.insert(moved, at: insertionIndex)
+
+        if let currentTrackIndex {
+            playbackPosition = playbackOrder.firstIndex(of: currentTrackIndex)
+        }
+    }
+
     @discardableResult
     mutating func removePlaybackTrack(at position: Int) -> Track? {
         guard playbackOrder.indices.contains(position) else { return nil }
@@ -68,8 +84,9 @@ struct PlaybackQueue {
                 playbackPosition = replacementPosition
                 currentIndex = playbackOrder[replacementPosition]
             } else {
-                currentIndex = oldCurrent > removedIndex ? oldCurrent - 1 : oldCurrent
-                playbackPosition = playbackOrder.firstIndex(of: currentIndex!)
+                let adjustedCurrent = oldCurrent > removedIndex ? oldCurrent - 1 : oldCurrent
+                currentIndex = adjustedCurrent
+                playbackPosition = playbackOrder.firstIndex(of: adjustedCurrent)
             }
         }
         return removedTrack
