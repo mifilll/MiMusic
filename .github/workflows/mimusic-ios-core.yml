@@ -18,6 +18,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Show Xcode version
         run: xcodebuild -version
+      - name: Generate MiMusic app icon
+        run: swift native-ios/Config/GenerateAppIcon.swift
       - name: Run core model tests
         run: |
           mkdir -p build
