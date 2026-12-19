@@ -177,6 +177,28 @@ final class LibraryStore: ObservableObject {
         try? data.write(to: recentURL, options: .atomic)
     }
 
+    func updateArtwork(for track: Track, imageData: Data?) {
+        guard let index = tracks.firstIndex(where: { $0.id == track.id }) else { return }
+        let fileName = "\(track.id.uuidString).jpg"
+        let destination = artworkDirectory.appendingPathComponent(fileName)
+
+        if let imageData {
+            do {
+                try imageData.write(to: destination, options: .atomic)
+                tracks[index].artworkFileName = fileName
+            } catch {
+                print("Artwork save failed for \(track.id): \(error)")
+                return
+            }
+        } else {
+            if let oldArtwork = artworkURL(for: tracks[index]) {
+                try? FileManager.default.removeItem(at: oldArtwork)
+            }
+            tracks[index].artworkFileName = nil
+        }
+        save()
+    }
+
     func updateMetadata(for track: Track, title: String, artist: String, album: String) {
         guard let index = tracks.firstIndex(where: { $0.id == track.id }) else { return }
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
