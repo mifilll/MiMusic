@@ -44,11 +44,6 @@ struct MiMusicApp: App {
                         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
             }
-            .overlay(alignment: .topTrailing) {
-                TelegramBanner()
-                    .padding(.top, 8)
-                    .padding(.trailing, 16)
-            }
             .overlay(alignment: .bottom) {
                 if let track = player.currentTrack, !isMiniPlayerHidden {
                     MiniPlayer(
@@ -129,8 +124,9 @@ private struct LibraryView: View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 28) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text("ТВОЯ МУЗЫКА")
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("ТВОЯ МУЗЫКА")
                             .font(.caption2.weight(.bold))
                             .tracking(2.4)
                             .foregroundStyle(.white.opacity(0.42))
@@ -141,83 +137,68 @@ private struct LibraryView: View {
                         Text("Вся коллекция — в одном месте")
                             .font(.subheadline)
                             .foregroundStyle(.white.opacity(0.48))
+                        }
+                        Spacer(minLength: 8)
+                        TelegramBanner()
                     }
                     .padding(.top, 8)
 
-                    ZStack(alignment: .bottomLeading) {
-                        RoundedRectangle(cornerRadius: 28, style: .continuous)
-                            .fill(
-                                LinearGradient(
-                                    colors: [
-                                        Color(red: 0.10, green: 0.15, blue: 0.24),
-                                        Color(red: 0.075, green: 0.075, blue: 0.14),
-                                        Color(red: 0.035, green: 0.04, blue: 0.075)
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 7) {
+                            Circle()
+                                .fill(player.isPlaying ? Color(red: 0.40, green: 0.88, blue: 0.78) : waveAccent)
+                                .frame(width: 6, height: 6)
+                            Text(player.isPlaying ? "СЕЙЧАС ИГРАЕТ" : "ТВОЯ ВОЛНА")
+                                .font(.caption2.weight(.bold))
+                                .tracking(1.7)
+                                .foregroundStyle(.white.opacity(0.48))
+                        }
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                .fill(
+                                    RadialGradient(
+                                        colors: [waveAccent.opacity(0.16), waveAccent.opacity(0.045), .clear],
+                                        center: .center,
+                                        startRadius: 8,
+                                        endRadius: 190
+                                    )
                                 )
-                            )
-                        MusicWaveView(isPlaying: player.isPlaying, accent: waveAccent)
-                            .frame(height: 154)
-                            .padding(.horizontal, 4)
-                            .padding(.top, 4)
-                            .mask {
-                                LinearGradient(
-                                    colors: [.clear, .white.opacity(0.75), .white],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                            }
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack(spacing: 7) {
-                                Circle()
-                                    .fill(player.isPlaying ? Color(red: 0.40, green: 0.88, blue: 0.78) : .white.opacity(0.45))
-                                    .frame(width: 6, height: 6)
-                                Text(player.isPlaying ? "СЕЙЧАС ИГРАЕТ" : "ТВОЯ МЕДИАТЕКА")
-                                    .font(.caption2.weight(.bold))
-                                    .tracking(1.7)
-                                    .foregroundStyle(.white.opacity(0.58))
-                            }
-                            Text(player.currentTrack?.title ?? "Музыка начинается здесь")
-                                .font(.title3.weight(.bold))
-                                .lineLimit(1)
-                                .foregroundStyle(.white)
-                            Text(player.currentTrack?.artist ?? "\(library.tracks.count) треков в твоей коллекции")
-                                .font(.subheadline)
-                                .lineLimit(1)
-                                .foregroundStyle(.white.opacity(0.58))
-                            HStack(spacing: 12) {
-                                Button {
-                                    if let current = player.currentTrack {
-                                        player.togglePlayback()
-                                    } else if !library.tracks.isEmpty {
-                                        play(library.tracks, at: 0)
-                                    }
-                                } label: {
-                                    Label(player.isPlaying ? "Пауза" : "Слушать", systemImage: player.isPlaying ? "pause.fill" : "play.fill")
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(.black)
-                                        .padding(.horizontal, 17)
-                                        .padding(.vertical, 11)
-                                        .background(.white, in: Capsule())
-                                }
-                                .buttonStyle(.plain)
-                                .disabled(library.tracks.isEmpty && player.currentTrack == nil)
-                                Text("\(library.tracks.count) треков")
-                                    .font(.caption.weight(.medium))
+                            MusicWaveView(isPlaying: player.isPlaying, accent: waveAccent)
+                                .frame(height: 116)
+                                .padding(.horizontal, -18)
+                        }
+                        .frame(height: 116)
+                        HStack(alignment: .center, spacing: 12) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(player.currentTrack?.title ?? "Твоя музыка — твои правила")
+                                    .font(.headline.weight(.semibold))
+                                    .lineLimit(1)
+                                    .foregroundStyle(.white)
+                                Text(player.currentTrack?.artist ?? "\(library.tracks.count) треков в коллекции")
+                                    .font(.subheadline)
+                                    .lineLimit(1)
                                     .foregroundStyle(.white.opacity(0.48))
                             }
-                            .padding(.top, 3)
+                            Spacer(minLength: 8)
+                            Button {
+                                if player.currentTrack != nil {
+                                    player.togglePlayback()
+                                } else if !library.tracks.isEmpty {
+                                    play(library.tracks, at: 0)
+                                }
+                            } label: {
+                                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                                    .font(.system(size: 14, weight: .bold))
+                                    .foregroundStyle(.black)
+                                    .frame(width: 44, height: 44)
+                                    .background(waveAccent, in: Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(library.tracks.isEmpty && player.currentTrack == nil)
                         }
-                        .padding(22)
                     }
-                    .frame(height: 244)
-                    .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 28, style: .continuous)
-                            .stroke(.white.opacity(0.09), lineWidth: 1)
-                    }
-                    .shadow(color: Color(red: 0.24, green: 0.34, blue: 0.72).opacity(0.12), radius: 26, y: 12)
+                    .padding(.vertical, 10)
+                    .padding(.bottom, 4)
 
                     if !library.recentTracks.isEmpty {
                         VStack(alignment: .leading, spacing: 14) {
