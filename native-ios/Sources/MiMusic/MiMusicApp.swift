@@ -79,7 +79,6 @@ struct MiMusicApp: App {
             .sheet(isPresented: $showingNowPlaying) {
                 NowPlayingView(player: player, progress: player.progress, library: library)
                     .presentationDragIndicator(.visible)
-                    .presentationBackground(Color(red: 0.018, green: 0.02, blue: 0.03))
             }
             .onAppear {
                 player.onTrackStarted = { track in
