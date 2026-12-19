@@ -34,6 +34,7 @@ struct MiMusicApp: App {
                     MiniPlayer(
                         track: track,
                         isPlaying: player.isPlaying,
+                        artworkURL: library.artworkURL(for: track),
                         currentTime: player.currentTime,
                         duration: player.duration,
                         togglePlayback: { player.togglePlayback() },
@@ -106,6 +107,7 @@ private struct LibraryView: View {
                         Section("Все треки") {
                             ForEach(library.filteredTracks) { track in
                                 TrackRow(track: track,
+                                         artworkURL: library.artworkURL(for: track),
                                          isCurrent: player.currentTrack?.id == track.id,
                                          play: { play(library.filteredTracks, at: library.filteredTracks.firstIndex(of: track) ?? 0) },
                                          favorite: { library.toggleFavorite(track) })
@@ -155,6 +157,7 @@ private struct EmptyLibraryView: View {
 private struct TrackRow: View {
     let track: Track
     let isCurrent: Bool
+    var artworkURL: URL? = nil
     var play: () -> Void
     var favorite: () -> Void
 
@@ -163,9 +166,13 @@ private struct TrackRow: View {
             Button(action: play) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 9).fill(.white.opacity(0.09))
-                    Image(systemName: isCurrent ? "waveform" : "music.note")
-                        .foregroundStyle(isCurrent ? Color.white : Color.secondary)
-                }.frame(width: 44, height: 44)
+                    if let artworkURL, let image = UIImage(contentsOfFile: artworkURL.path) {
+                        Image(uiImage: image).resizable().scaledToFill()
+                    } else {
+                        Image(systemName: isCurrent ? "waveform" : "music.note")
+                            .foregroundStyle(isCurrent ? Color.white : Color.secondary)
+                    }
+                }.frame(width: 44, height: 44).clipShape(RoundedRectangle(cornerRadius: 9))
             }.buttonStyle(.plain)
             Button(action: play) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -196,7 +203,7 @@ private struct FavoritesView: View {
                     PlaceholderView(title: "Пока пусто", subtitle: "Отмечай треки сердечком, чтобы собрать избранное.", icon: "heart")
                 } else {
                     List(library.favoriteTracks) { track in
-                        TrackRow(track: track, isCurrent: player.currentTrack?.id == track.id,
+                        TrackRow(track: track, artworkURL: library.artworkURL(for: track), isCurrent: player.currentTrack?.id == track.id,
                                  play: { player.play(library.favoriteTracks, startingAt: library.favoriteTracks.firstIndex(of: track) ?? 0, fileURL: library.fileURL) },
                                  favorite: { library.toggleFavorite(track) })
                     }.listStyle(.insetGrouped)
@@ -312,6 +319,7 @@ private struct PlaylistDetailView: View {
 private struct MiniPlayer: View {
     let track: Track
     let isPlaying: Bool
+    let artworkURL: URL?
     let currentTime: TimeInterval
     let duration: TimeInterval
     var togglePlayback: () -> Void
@@ -328,7 +336,7 @@ private struct MiniPlayer: View {
             HStack(spacing: 11) {
                 Button(action: open) {
                     HStack(spacing: 11) {
-                        MiniArtwork()
+                        MiniArtwork(url: artworkURL)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(track.title)
                                 .font(.subheadline.weight(.semibold))
