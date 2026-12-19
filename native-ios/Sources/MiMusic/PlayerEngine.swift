@@ -110,7 +110,7 @@ final class PlayerEngine: ObservableObject {
 
     func seek(to seconds: TimeInterval) {
         let target = CMTime(seconds: max(0, min(seconds, duration)), preferredTimescale: 600)
-        player.seek(to: target)
+        player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
     func next() {
@@ -202,7 +202,7 @@ final class PlayerEngine: ObservableObject {
         previousProgressTime = 0
         duration = track.duration
         player.replaceCurrentItem(with: AVPlayerItem(url: url))
-        player.playImmediately(atRate: playbackRate)
+        player.playImmediately(atRate: 1.0)
         isPlaying = true
         updateNowPlaying(track)
         onTrackStarted?(track)
