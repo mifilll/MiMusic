@@ -8,6 +8,7 @@ struct MiMusicApp: App {
     @StateObject private var player = PlayerEngine()
     @State private var showingImporter = false
     @State private var showingNowPlaying = false
+    @State private var editingTrack: Track?
 
     var body: some Scene {
         WindowGroup {
@@ -52,6 +53,11 @@ struct MiMusicApp: App {
             .animation(.easeInOut(duration: 0.2), value: player.currentTrack?.id)
             .sheet(isPresented: $showingNowPlaying) {
                 NowPlayingView(player: player)
+            }
+            .sheet(item: $editingTrack) { track in
+                TrackMetadataEditor(track: track) { title, artist, album in
+                    library.updateMetadata(for: track, title: title, artist: artist, album: album)
+                }
             }
             .onAppear { player.onTrackStarted = { library.recordPlayback($0) } }
             .fileImporter(isPresented: $showingImporter,
@@ -117,6 +123,19 @@ private struct LibraryView: View {
                                         Label("Удалить", systemImage: "trash")
                                     }
                                 }
+                                .contextMenu {
+                                    Button {
+                                        editingTrack = track
+                                    } label: {
+                                        Label("Изменить информацию", systemImage: "pencil")
+                                    }
+                                    Button {
+                                        library.toggleFavorite(track)
+                                    } label: {
+                                        Label(track.isFavorite ? "Убрать из избранного" : "В избранное",
+                                              systemImage: track.isFavorite ? "heart.slash" : "heart")
+                                    }
+                                }
                             }
                         }
                     }
@@ -135,6 +154,50 @@ private struct LibraryView: View {
 
     private func play(_ tracks: [Track], at index: Int) {
         player.play(tracks, startingAt: index, fileURL: library.fileURL)
+    }
+}
+
+private struct TrackMetadataEditor: View {
+    let track: Track
+    var save: (String, String, String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var title: String
+    @State private var artist: String
+    @State private var album: String
+
+    init(track: Track, save: @escaping (String, String, String) -> Void) {
+        self.track = track
+        self.save = save
+        _title = State(initialValue: track.title)
+        _artist = State(initialValue: track.artist)
+        _album = State(initialValue: track.album)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Информация о треке") {
+                    TextField("Название", text: $title)
+                    TextField("Исполнитель", text: $artist)
+                    TextField("Альбом", text: $album)
+                }
+            }
+            .navigationTitle("Изменить трек")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Отмена") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Сохранить") {
+                        save(title, artist, album)
+                        dismiss()
+                    }
+                    .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
     }
 }
 
