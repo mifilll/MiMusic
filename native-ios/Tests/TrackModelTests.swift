@@ -83,6 +83,14 @@ enum TrackModelTests {
         precondition(queue.currentTrack == tracks[1], "Queue must start at requested index")
         precondition(queue.advance() == tracks[2], "Next must advance in original order")
         precondition(queue.advance() == nil, "Repeat-off queue must stop at the end")
+        precondition(queue.currentTrack == tracks[2],
+                     "Queue must keep the last track selected after reaching the end")
+        precondition(queue.moveToPrevious() == tracks[1],
+                     "Previous must remain available after the final track ends")
+        precondition(queue.advance() == tracks[2],
+                     "Next must return to the final track after moving back")
+        precondition(queue.advance() == nil,
+                     "Next at the final track must stop without clearing the selection")
     }
 
     private static func testPlaybackQueueShufflePreservesCurrentAndContents() throws {
