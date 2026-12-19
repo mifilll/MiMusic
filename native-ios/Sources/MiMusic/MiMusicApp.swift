@@ -1178,8 +1178,11 @@ private struct AlbumArtwork: View {
 private struct SettingsView: View {
     @ObservedObject var library: LibraryStore
     @State private var exportURL: URL?
+    @State private var backupURL: URL?
     @State private var showingImport = false
     @State private var showingExport = false
+    @State private var showingBackupImport = false
+    @State private var showingBackupExport = false
 
     var body: some View {
         NavigationStack {
@@ -1188,14 +1191,27 @@ private struct SettingsView: View {
                     LabeledContent("Треков", value: "\(library.tracks.count)")
                     LabeledContent("Плейлистов", value: "\(library.playlists.count)")
                 }
-                Section("Резервная копия") {
+                Section("Полная резервная копия") {
+                    Button {
+                        backupURL = library.exportBackup()
+                        showingBackupExport = backupURL != nil
+                    } label: {
+                        Label("Создать ZIP-копию", systemImage: "archivebox")
+                    }
+                    Button { showingBackupImport = true } label: {
+                        Label("Восстановить из ZIP", systemImage: "arrow.down.doc")
+                    }
+                    Text("ZIP включает музыку, обложки, плейлисты, избранное, историю и статистику артистов. Восстановление заменяет текущую медиатеку.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Section("Совместимость") {
                     Button { exportURL = library.exportLibrary(); showingExport = exportURL != nil } label: {
-                        Label("Экспортировать библиотеку", systemImage: "square.and.arrow.up")
+                        Label("Экспортировать только JSON", systemImage: "doc.text")
                     }
                     Button { showingImport = true } label: {
-                        Label("Импортировать манифест", systemImage: "square.and.arrow.down")
+                        Label("Импортировать JSON-манифест", systemImage: "square.and.arrow.down")
                     }
-                    Text("JSON сохраняет названия, исполнителей, избранное и плейлисты. Сами аудиофайлы необходимо перенести отдельно.")
+                    Text("JSON не содержит аудиофайлы. Для полного переноса используй ZIP-копию.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section("О MiMusic") {
@@ -1206,6 +1222,14 @@ private struct SettingsView: View {
             }.navigationTitle("Настройки")
             .fileExporter(isPresented: $showingExport, document: JSONFileDocument(url: exportURL),
                           contentType: .json, defaultFilename: "MiMusic-Library") { _ in }
+            .fileExporter(isPresented: $showingBackupExport, document: ZIPFileDocument(url: backupURL),
+                          contentType: .zip, defaultFilename: "MiMusic-Backup") { _ in }
+            .fileImporter(isPresented: $showingBackupImport, allowedContentTypes: [.zip]) { result in
+                switch result {
+                case .success(let url): library.importBackup(from: url)
+                case .failure(let error): print("ZIP restore picker failed: \\(error)")
+                }
+            }
             .fileImporter(isPresented: $showingImport, allowedContentTypes: [.json]) { result in
                 switch result {
                 case .success(let url):
@@ -1228,6 +1252,15 @@ private struct SettingsView: View {
 
 private struct JSONFileDocument: FileDocument {
     static var readableContentTypes: [UTType] { [.json] }
+    var data: Data
+    init(url: URL?) { data = (try? Data(contentsOf: url ?? URL(fileURLWithPath: "/dev/null"))) ?? Data() }
+    init(configuration: ReadConfiguration) throws { data = configuration.file.regularFileContents ?? Data() }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
+}
+
+ 
+private struct ZIPFileDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.zip] }
     var data: Data
     init(url: URL?) { data = (try? Data(contentsOf: url ?? URL(fileURLWithPath: "/dev/null"))) ?? Data() }
     init(configuration: ReadConfiguration) throws { data = configuration.file.regularFileContents ?? Data() }
