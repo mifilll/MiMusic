@@ -139,19 +139,8 @@ private struct LibraryView: View {
                         libraryHero
                     }
 
-                    quickAccess
-
-                    if !library.recentTracks.isEmpty {
-                        artworkSection(
-                            title: "Недавно слушал",
-                            subtitle: "Вернись к тому, что понравилось",
-                            tracks: Array(library.recentTracks.prefix(12)),
-                            sectionID: "recent"
-                        )
-                    }
-
-                    if !library.playlists.isEmpty {
-                        playlistsSection
+                    if !library.artists.isEmpty {
+                        artistsShortcut
                     }
 
                     allTracksSection
@@ -195,18 +184,6 @@ private struct LibraryView: View {
                         .foregroundStyle(.white.opacity(0.48))
                 }
                 Spacer()
-                Button {
-                    showingImporter = true
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 46, height: 46)
-                        .background(.white.opacity(0.09), in: Circle())
-                        .overlay(Circle().strokeBorder(.white.opacity(0.08), lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Импортировать музыку")
                 Menu {
                     NavigationLink {
                         ArtistBrowserView(library: library, player: player)
@@ -217,11 +194,6 @@ private struct LibraryView: View {
                         AlbumBrowserView(library: library, player: player)
                     } label: {
                         Label("Альбомы", systemImage: "square.stack")
-                    }
-                    Button {
-                        showingImporter = true
-                    } label: {
-                        Label("Импортировать музыку", systemImage: "plus")
                     }
                 } label: {
                     Image(systemName: "ellipsis")
@@ -359,61 +331,31 @@ private struct LibraryView: View {
         .buttonStyle(.plain)
     }
 
-    private var quickAccess: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            sectionHeading("Твоя музыка")
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                quickCard(title: "Мне нравится", subtitle: "(library.favoriteTracks.count) треков", icon: "heart.fill", tint: Color(red: 0.96, green: 0.34, blue: 0.43)) {
-                    FavoritesView(library: library, player: player)
-                }
-                quickCard(title: "Недавно", subtitle: "(library.recentTracks.count) треков", icon: "clock.fill", tint: Color(red: 0.35, green: 0.65, blue: 0.96)) {
-                    RecentView(library: library, player: player)
-                }
-                quickCard(title: "Плейлисты", subtitle: "(library.playlists.count) подборок", icon: "square.stack.fill", tint: Color(red: 0.68, green: 0.48, blue: 0.95)) {
-                    PlaylistsView(library: library, player: player)
-                }
-                quickCard(title: "Исполнители", subtitle: "(library.artists.count) артистов", icon: "music.mic", tint: Color(red: 0.34, green: 0.76, blue: 0.64)) {
-                    ArtistBrowserView(library: library, player: player)
-                }
-            }
-        }
-    }
-
-    private func quickCard<Destination: View>(
-        title: String,
-        subtitle: String,
-        icon: String,
-        tint: Color,
-        @ViewBuilder destination: () -> Destination
-    ) -> some View {
+    private var artistsShortcut: some View {
         NavigationLink {
-            destination()
+            ArtistBrowserView(library: library, player: player)
         } label: {
-            HStack(spacing: 11) {
-                Image(systemName: icon)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(tint)
-                    .frame(width: 40, height: 40)
-                    .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+            HStack(spacing: 12) {
+                Image(systemName: "music.mic")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Color(red: 0.34, green: 0.76, blue: 0.64))
+                    .frame(width: 44, height: 44)
+                    .background(Color(red: 0.34, green: 0.76, blue: 0.64).opacity(0.13), in: RoundedRectangle(cornerRadius: 14))
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title)
+                    Text("Исполнители")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.white)
-                        .lineLimit(1)
-                    Text(subtitle)
+                    Text("\\(library.artists.count) исполнителей в медиатеке")
                         .font(.caption)
                         .foregroundStyle(.white.opacity(0.45))
-                        .lineLimit(1)
                 }
-                Spacer(minLength: 0)
+                Spacer()
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.25))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.35))
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.055), lineWidth: 1))
+            .padding(13)
+            .background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 18))
         }
         .buttonStyle(.plain)
     }
@@ -506,21 +448,13 @@ private struct LibraryView: View {
                         .foregroundStyle(.white.opacity(0.42))
                 }
                 Spacer()
-                Text("(library.filteredTracks.count)")
+                Text("\\(library.filteredTracks.count)")
                     .font(.caption.monospacedDigit().weight(.medium))
                     .foregroundStyle(.white.opacity(0.48))
             }
 
             if library.tracks.isEmpty {
-                Button { showingImporter = true } label: {
-                    Label("Импортировать аудиофайлы", systemImage: "plus")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 18)
-                        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 18))
-                }
-                .buttonStyle(.plain)
+                EmptyView()
             } else if library.filteredTracks.isEmpty {
                 Text("Ничего не найдено")
                     .font(.subheadline)
@@ -1352,8 +1286,7 @@ private struct MiniPlayer: View {
     let artworkURL: URL?
     @ObservedObject var progress: PlayerProgress
     @State private var accentColor = Color(red: 0.40, green: 0.72, blue: 0.92)
-    @GestureState private var horizontalDrag: CGFloat = 0
-    var togglePlayback: () -> Void
+        var togglePlayback: () -> Void
     var next: () -> Void
     var open: () -> Void
     var close: () -> Void
@@ -1427,18 +1360,12 @@ private struct MiniPlayer: View {
         .shadow(color: .black.opacity(0.30), radius: 14, y: 5)
         .shadow(color: accentColor.opacity(0.12), radius: 18, y: 3)
         .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .offset(x: horizontalDrag)
-        .opacity(1 - min(abs(horizontalDrag) / 220, 0.72))
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 12, coordinateSpace: .local)
-                .updating($horizontalDrag) { value, state, _ in
-                    guard abs(value.translation.width) > abs(value.translation.height) else { return }
-                    state = value.translation.width
-                }
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 22, coordinateSpace: .local)
                 .onEnded { value in
                     let horizontal = value.translation.width
-                    guard abs(horizontal) > 100,
-                          abs(horizontal) > abs(value.translation.height) else { return }
+                    guard abs(horizontal) > 80,
+                          abs(horizontal) > abs(value.translation.height) * 1.25 else { return }
                     close()
                 }
         )
