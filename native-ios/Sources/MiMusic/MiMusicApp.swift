@@ -195,6 +195,39 @@ private struct LibraryView: View {
                             .strokeBorder(.white.opacity(0.07), lineWidth: 1)
                     }
 
+
+
+                    NavigationLink {
+                        ArtistBrowserView(library: library, player: player)
+                    } label: {
+                        HStack(spacing: 13) {
+                            Image(systemName: "music.mic")
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 44, height: 44)
+                                .background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Исполнители и статистика")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.white)
+                                Text("\(library.artists.count) артистов · \(listeningDuration(library.totalListeningSeconds)) прослушано")
+                                    .font(.caption)
+                                    .foregroundStyle(.white.opacity(0.48))
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.38))
+                        }
+                        .padding(13)
+                        .background(.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .strokeBorder(.white.opacity(0.07), lineWidth: 1)
+                        }
+                    }
+                    .buttonStyle(.plain)
+
                     if !library.recentTracks.isEmpty {
                         VStack(alignment: .leading, spacing: 14) {
                             HStack {
@@ -455,25 +488,178 @@ private struct ArtistBrowserView: View {
     @ObservedObject var library: LibraryStore
     @ObservedObject var player: PlayerEngine
 
+    private var rankedArtists: [String] {
+        library.artists.sorted {
+            let lhs = library.artistProfile(for: $0)
+            let rhs = library.artistProfile(for: $1)
+            if lhs.listenedSeconds != rhs.listenedSeconds {
+                return lhs.listenedSeconds > rhs.listenedSeconds
+            }
+            if lhs.playCount != rhs.playCount {
+                return lhs.playCount > rhs.playCount
+            }
+            return $0.localizedCaseInsensitiveCompare($1) == .orderedAscending
+        }
+    }
+
     var body: some View {
-        List(library.artists, id: \.self) { artist in
-            NavigationLink {
-                ArtistDetailView(artist: artist, library: library, player: player)
-            } label: {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 22) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("ТВОЯ МУЗЫКАЛЬНАЯ ИСТОРИЯ")
+                        .font(.caption2.weight(.bold))
+                        .tracking(2)
+                        .foregroundStyle(.white.opacity(0.42))
+                    Text("Артисты")
+                        .font(.system(size: 32, weight: .bold, design: .rounded))
+                        .tracking(-0.9)
+                        .foregroundStyle(.white)
+                    Text("Кого ты слушаешь чаще всего")
+                        .font(.subheadline)
+                        .foregroundStyle(.white.opacity(0.48))
+                }
+
                 HStack(spacing: 12) {
-                    Image(systemName: "person.crop.circle")
-                        .font(.title2)
-                        .frame(width: 42, height: 42)
-                        .background(.white.opacity(0.08), in: Circle())
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(artist)
-                        Text("\(library.tracks(byArtist: artist).count) треков")
-                            .font(.caption).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 7) {
+                        Image(systemName: "headphones")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.65))
+                        Text(listeningDuration(library.totalListeningSeconds))
+                            .font(.system(size: 23, weight: .bold, design: .rounded).monospacedDigit())
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                        Text("Всего прослушано")
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.48))
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(15)
+                    .background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+
+                    VStack(alignment: .leading, spacing: 7) {
+                        Image(systemName: "music.mic")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.65))
+                        Text("\(library.artists.count)")
+                            .font(.system(size: 23, weight: .bold, design: .rounded).monospacedDigit())
+                            .foregroundStyle(.white)
+                        Text("Исполнителей")
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.48))
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(15)
+                    .background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
+
+                if rankedArtists.isEmpty {
+                    PlaceholderView(
+                        title: "Артистов пока нет",
+                        subtitle: "Добавь музыку с заполненными тегами исполнителя — здесь появятся профили и статистика.",
+                        icon: "music.mic"
+                    )
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 40)
+                } else {
+                    if !rankedArtists.prefix(3).isEmpty {
+                        VStack(alignment: .leading, spacing: 13) {
+                            Text("ТВОЙ ТОП")
+                                .font(.caption2.weight(.bold))
+                                .tracking(1.7)
+                                .foregroundStyle(.white.opacity(0.42))
+                            HStack(alignment: .bottom, spacing: 9) {
+                                ForEach(Array(rankedArtists.prefix(3).enumerated()), id: \.element) { index, artist in
+                                    NavigationLink {
+                                        ArtistDetailView(artist: artist, library: library, player: player)
+                                    } label: {
+                                        VStack(spacing: 8) {
+                                            ArtworkThumbnail(
+                                                url: library.artistArtworkURL(for: artist),
+                                                fallback: "person.fill",
+                                                prominentFallback: true,
+                                                maxPixelSize: 160
+                                            )
+                                            .frame(width: 68, height: 68)
+                                            .clipShape(Circle())
+                                            Text(artist)
+                                                .font(.caption.weight(.semibold))
+                                                .foregroundStyle(.white)
+                                                .lineLimit(1)
+                                                .frame(maxWidth: .infinity)
+                                            Text(listeningDuration(library.artistProfile(for: artist).listenedSeconds))
+                                                .font(.caption2.monospacedDigit())
+                                                .foregroundStyle(.white.opacity(0.52))
+                                                .lineLimit(1)
+                                            Text("#\(index + 1)")
+                                                .font(.caption2.weight(.bold))
+                                                .foregroundStyle(index == 0 ? .yellow : .white.opacity(0.45))
+                                        }
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 13)
+                                        .padding(.horizontal, 5)
+                                        .background(.white.opacity(index == 0 ? 0.085 : 0.045),
+                                                    in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("ВСЕ ИСПОЛНИТЕЛИ")
+                            .font(.caption2.weight(.bold))
+                            .tracking(1.7)
+                            .foregroundStyle(.white.opacity(0.42))
+                        LazyVStack(spacing: 7) {
+                            ForEach(rankedArtists, id: \.self) { artist in
+                                NavigationLink {
+                                    ArtistDetailView(artist: artist, library: library, player: player)
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        ArtworkThumbnail(
+                                            url: library.artistArtworkURL(for: artist),
+                                            fallback: "person.fill",
+                                            prominentFallback: true,
+                                            maxPixelSize: 112
+                                        )
+                                        .frame(width: 48, height: 48)
+                                        .clipShape(Circle())
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(artist)
+                                                .font(.subheadline.weight(.semibold))
+                                                .foregroundStyle(.white)
+                                                .lineLimit(1)
+                                            Text("\(library.tracks(byArtist: artist).count) треков · \(library.artistProfile(for: artist).playCount) запусков")
+                                                .font(.caption)
+                                                .foregroundStyle(.white.opacity(0.46))
+                                                .lineLimit(1)
+                                        }
+                                        Spacer(minLength: 4)
+                                        Text(listeningDuration(library.artistProfile(for: artist).listenedSeconds))
+                                            .font(.caption.monospacedDigit())
+                                            .foregroundStyle(.white.opacity(0.55))
+                                        Image(systemName: "chevron.right")
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundStyle(.white.opacity(0.32))
+                                    }
+                                    .padding(11)
+                                    .background(.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
                     }
                 }
             }
+            .padding(.horizontal, 18)
+            .padding(.top, 18)
+            .padding(.bottom, 125)
         }
-        .navigationTitle("Исполнители")
+        .background(Color(red: 0.025, green: 0.027, blue: 0.038))
+        .navigationTitle("Артисты")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -775,7 +961,6 @@ private struct FavoritesView: View {
                 }.padding(.horizontal, 18).padding(.bottom, 125)
             }
             .background(Color(red: 0.025, green: 0.027, blue: 0.038))
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Image(systemName: "heart.fill").foregroundStyle(Color.pink.opacity(0.8)) } }
         }
     }
 }
@@ -810,7 +995,6 @@ private struct RecentView: View {
                 }.padding(.horizontal, 18).padding(.bottom, 125)
             }
             .background(Color(red: 0.025, green: 0.027, blue: 0.038))
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Image(systemName: "clock.arrow.circlepath").foregroundStyle(.white.opacity(0.68)) } }
         }
     }
 }
@@ -1024,6 +1208,7 @@ private struct MiniPlayer: View {
     let artworkURL: URL?
     @ObservedObject var progress: PlayerProgress
     @State private var accentColor = Color(red: 0.40, green: 0.72, blue: 0.92)
+    @GestureState private var dragOffset: CGSize = .zero
     var togglePlayback: () -> Void
     var next: () -> Void
     var open: () -> Void
@@ -1099,12 +1284,17 @@ private struct MiniPlayer: View {
         .shadow(color: .black.opacity(0.30), radius: 14, y: 5)
         .shadow(color: accentColor.opacity(0.12), radius: 18, y: 3)
         .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 14)
+        .offset(y: max(0, dragOffset.height))
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 12, coordinateSpace: .global)
+                .updating($dragOffset) { value, state, _ in
+                    guard abs(value.translation.height) > abs(value.translation.width) else { return }
+                    state = value.translation
+                }
                 .onEnded { value in
-                    if value.translation.height > 28 {
-                        close()
-                    }
+                    let vertical = value.translation.height
+                    guard vertical > 42, vertical > abs(value.translation.width) * 1.15 else { return }
+                    close()
                 }
         )
         .accessibilityHint("Смахни вниз, чтобы скрыть мини-плеер")
