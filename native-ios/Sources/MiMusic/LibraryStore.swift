@@ -193,11 +193,11 @@ final class LibraryStore: ObservableObject {
                         continue
                     }
 
-                    let hasAccess = source.startAccessingSecurityScopedResource()
-                    defer { if hasAccess { source.stopAccessingSecurityScopedResource() } }
-                    let fileName = UUID().uuidString + "-" + source.lastPathComponent
-                    let destination = destinationDirectory.appendingPathComponent(fileName)
                     do {
+                        let hasAccess = source.startAccessingSecurityScopedResource()
+                        defer { if hasAccess { source.stopAccessingSecurityScopedResource() } }
+                        let fileName = UUID().uuidString + "-" + source.lastPathComponent
+                        let destination = destinationDirectory.appendingPathComponent(fileName)
                         try FileManager.default.copyItem(at: source, to: destination)
                         copied.append((
                             sourceName: source.lastPathComponent,
