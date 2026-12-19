@@ -53,7 +53,7 @@ struct MiMusicApp: App {
                         progress: player.progress,
                         togglePlayback: { player.togglePlayback() },
                         next: { player.next() },
-                        open: { showingNowPlaying = true },
+                        open: { guard player.currentTrack != nil else { return }; showingNowPlaying = true },
                         close: { player.stopCurrentTrack(); isMiniPlayerHidden = true }
                     )
                     .padding(.horizontal, 12)
@@ -77,8 +77,12 @@ struct MiMusicApp: App {
                 }
             }
             .sheet(isPresented: $showingNowPlaying) {
-                NowPlayingView(player: player, progress: player.progress, library: library)
-                    .presentationDragIndicator(.visible)
+                if player.currentTrack != nil {
+                    NowPlayingView(player: player, progress: player.progress, library: library)
+                        .presentationDragIndicator(.visible)
+                } else {
+                    EmptyView()
+                }
             }
             .onAppear {
                 player.onTrackStarted = { track in
@@ -1286,7 +1290,7 @@ private struct MiniPlayer: View {
     let artworkURL: URL?
     @ObservedObject var progress: PlayerProgress
     @State private var accentColor = Color(red: 0.40, green: 0.72, blue: 0.92)
-        var togglePlayback: () -> Void
+    var togglePlayback: () -> Void
     var next: () -> Void
     var open: () -> Void
     var close: () -> Void
