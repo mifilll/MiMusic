@@ -38,6 +38,42 @@ struct PlaybackQueue {
     }
 
     var count: Int { tracks.count }
+    var orderedTracks: [Track] { playbackOrder.map { tracks[$0] } }
+    var currentPlaybackPosition: Int? { playbackPosition }
+
+    @discardableResult
+    mutating func selectPlaybackPosition(_ position: Int) -> Track? {
+        guard playbackOrder.indices.contains(position) else { return nil }
+        playbackPosition = position
+        currentIndex = playbackOrder[position]
+        return currentTrack
+    }
+
+    @discardableResult
+    mutating func removePlaybackTrack(at position: Int) -> Track? {
+        guard playbackOrder.indices.contains(position) else { return nil }
+        let removedIndex = playbackOrder.remove(at: position)
+        let removedTrack = tracks.remove(at: removedIndex)
+        playbackOrder = playbackOrder.map { $0 > removedIndex ? $0 - 1 : $0 }
+
+        guard !tracks.isEmpty else {
+            currentIndex = nil
+            playbackPosition = nil
+            return removedTrack
+        }
+
+        if let oldCurrent = currentIndex {
+            if oldCurrent == removedIndex {
+                let replacementPosition = min(position, playbackOrder.count - 1)
+                playbackPosition = replacementPosition
+                currentIndex = playbackOrder[replacementPosition]
+            } else {
+                currentIndex = oldCurrent > removedIndex ? oldCurrent - 1 : oldCurrent
+                playbackPosition = playbackOrder.firstIndex(of: currentIndex!)
+            }
+        }
+        return removedTrack
+    }
     var isEmpty: Bool { tracks.isEmpty }
 
     mutating func replace(with tracks: [Track], startingAt index: Int) {
