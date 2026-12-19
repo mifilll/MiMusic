@@ -1018,8 +1018,9 @@ private struct NowPlayingView: View {
                                     if editing {
                                         scrubTime = progress.currentTime
                                         isScrubbing = true
+                                        player.beginInteractiveSeek()
                                     } else {
-                                        player.seek(to: scrubTime)
+                                        player.endInteractiveSeek(at: scrubTime)
                                         isScrubbing = false
                                     }
                                 }
