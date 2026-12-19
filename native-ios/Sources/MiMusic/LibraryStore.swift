@@ -432,15 +432,20 @@ final class LibraryStore: ObservableObject {
 
         // A manifest restores metadata and playlists; audio files must be imported separately.
         var knownTrackIDs = Set(tracks.map(\.id))
+        var restoredTrackValues: [Track] = []
         var restoredTracks = 0
         var missingAudio = 0
-        for track in export.tracks where knownTrackIDs.insert(track.id).inserted {
+        for track in export.tracks where !knownTrackIDs.contains(track.id) {
             guard FileManager.default.fileExists(atPath: fileURL(for: track).path) else {
                 missingAudio += 1
                 continue
             }
-            tracks.append(track)
+            knownTrackIDs.insert(track.id)
+            restoredTrackValues.append(track)
             restoredTracks += 1
+        }
+        if !restoredTrackValues.isEmpty {
+            tracks.append(contentsOf: restoredTrackValues)
         }
 
         let knownPlaylistIDs = Set(playlists.map(\.id))
