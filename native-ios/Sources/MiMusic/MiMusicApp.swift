@@ -1025,6 +1025,19 @@ private struct NowPlayingView: View {
                             }
                             .pickerStyle(.segmented)
                             .tint(.white)
+
+                            Text("ИЗМЕНЕНИЕ ТОНА")
+                                .font(.caption2.weight(.bold))
+                                .tracking(1.2)
+                                .foregroundStyle(.white.opacity(0.42))
+                                .padding(.top, 4)
+                            Picker("Изменение тона", selection: $player.pitchMode) {
+                                ForEach(PlaybackPitchMode.allCases) { mode in
+                                    Text(mode.title).tag(mode)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+                            .tint(.white)
                         }
                         .padding(.horizontal, 28)
                         .padding(.top, 3)
