@@ -28,6 +28,7 @@ final class PlayerEngine: ObservableObject {
     var onArtworkRequested: ((Track) -> UIImage?)?
     var onListeningTime: ((Track, TimeInterval) -> Void)?
     private var previousProgressTime: TimeInterval?
+    private var lastNowPlayingInfoUpdate: TimeInterval = 0
 
     init() {
         let defaults = UserDefaults.standard
@@ -54,7 +55,10 @@ final class PlayerEngine: ObservableObject {
                    itemDuration.isFinite && itemDuration > 0 {
                     self.duration = itemDuration
                 }
-                self.updatePlaybackState()
+                if abs(newTime - self.lastNowPlayingInfoUpdate) >= 1.0 {
+                    self.lastNowPlayingInfoUpdate = newTime
+                    self.updatePlaybackState()
+                }
             }
         }
         NotificationCenter.default.addObserver(
@@ -204,6 +208,7 @@ final class PlayerEngine: ObservableObject {
         player.replaceCurrentItem(with: AVPlayerItem(url: url))
         player.playImmediately(atRate: 1.0)
         isPlaying = true
+        lastNowPlayingInfoUpdate = currentTime
         updateNowPlaying(track)
         onTrackStarted?(track)
         refreshQueueSnapshot()
