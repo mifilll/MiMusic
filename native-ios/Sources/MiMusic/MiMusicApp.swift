@@ -79,6 +79,7 @@ struct MiMusicApp: App {
             .sheet(isPresented: $showingNowPlaying) {
                 NowPlayingView(player: player, progress: player.progress, library: library)
                     .presentationDragIndicator(.visible)
+                    .presentationBackground(Color(red: 0.018, green: 0.02, blue: 0.03))
             }
             .onAppear {
                 player.onTrackStarted = { track in
@@ -578,6 +579,8 @@ private struct ArtistDetailView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(Color(red: 0.025, green: 0.027, blue: 0.038))
         .navigationTitle(artist)
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -658,6 +661,8 @@ private struct AlbumDetailView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(Color(red: 0.025, green: 0.027, blue: 0.038))
         .navigationTitle(album)
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -770,17 +775,32 @@ private struct FavoritesView: View {
     @ObservedObject var player: PlayerEngine
     var body: some View {
         NavigationStack {
-            Group {
-                if library.favoriteTracks.isEmpty {
-                    PlaceholderView(title: "Пока пусто", subtitle: "Отмечай треки сердечком, чтобы собрать избранное.", icon: "heart")
-                } else {
-                    List(library.favoriteTracks) { track in
-                        TrackRow(track: track, isCurrent: player.currentTrack?.id == track.id, artworkURL: library.artworkURL(for: track),
-                                 play: { player.play(library.favoriteTracks, startingAt: library.favoriteTracks.firstIndex(of: track) ?? 0, fileURL: library.fileURL) },
-                                 favorite: { library.toggleFavorite(track) }).equatable()
-                    }.listStyle(.insetGrouped)
-                }
-            }.navigationTitle("Избранное")
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("ТВОЯ КОЛЛЕКЦИЯ").font(.caption2.weight(.bold)).tracking(2.2).foregroundStyle(.white.opacity(0.42))
+                        Text("Избранное").font(.system(size: 32, weight: .bold, design: .rounded)).tracking(-0.9).foregroundStyle(.white)
+                        Text("\(library.favoriteTracks.count) треков, которые хочется переслушивать").font(.subheadline).foregroundStyle(.white.opacity(0.48))
+                    }.padding(.top, 12)
+                    if library.favoriteTracks.isEmpty {
+                        PlaceholderView(title: "Пока пусто", subtitle: "Отмечай треки сердечком, чтобы собрать избранное.", icon: "heart")
+                            .frame(maxWidth: .infinity).padding(.vertical, 55)
+                    } else {
+                        LazyVStack(spacing: 5) {
+                            ForEach(library.favoriteTracks) { track in
+                                TrackRow(track: track, isCurrent: player.currentTrack?.id == track.id,
+                                         artworkURL: library.artworkURL(for: track),
+                                         play: { player.play(library.favoriteTracks, startingAt: library.favoriteTracks.firstIndex(of: track) ?? 0, fileURL: library.fileURL) },
+                                         favorite: { library.toggleFavorite(track) })
+                                    .equatable().padding(.horizontal, 10).padding(.vertical, 4)
+                                    .background(.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                            }
+                        }
+                    }
+                }.padding(.horizontal, 18).padding(.bottom, 125)
+            }
+            .background(Color(red: 0.025, green: 0.027, blue: 0.038))
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Image(systemName: "heart.fill").foregroundStyle(Color.pink.opacity(0.8)) } }
         }
     }
 }
@@ -788,21 +808,34 @@ private struct FavoritesView: View {
 private struct RecentView: View {
     @ObservedObject var library: LibraryStore
     @ObservedObject var player: PlayerEngine
-
     var body: some View {
         NavigationStack {
-            Group {
-                if library.recentTracks.isEmpty {
-                    PlaceholderView(title: "Пока ничего нет", subtitle: "Треки появятся здесь после начала воспроизведения.", icon: "clock")
-                } else {
-                    List(library.recentTracks) { track in
-                        TrackRow(track: track, isCurrent: player.currentTrack?.id == track.id,
-                                 artworkURL: library.artworkURL(for: track),
-                                 play: { player.play(library.recentTracks, startingAt: library.recentTracks.firstIndex(of: track) ?? 0, fileURL: library.fileURL) },
-                                 favorite: { library.toggleFavorite(track) }).equatable()
-                    }.listStyle(.insetGrouped)
-                }
-            }.navigationTitle("Недавно прослушано")
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("ТВОЯ АКТИВНОСТЬ").font(.caption2.weight(.bold)).tracking(2.2).foregroundStyle(.white.opacity(0.42))
+                        Text("Недавно").font(.system(size: 32, weight: .bold, design: .rounded)).tracking(-0.9).foregroundStyle(.white)
+                        Text("История прослушиваний").font(.subheadline).foregroundStyle(.white.opacity(0.48))
+                    }.padding(.top, 12)
+                    if library.recentTracks.isEmpty {
+                        PlaceholderView(title: "Пока ничего нет", subtitle: "Треки появятся здесь после начала воспроизведения.", icon: "clock")
+                            .frame(maxWidth: .infinity).padding(.vertical, 55)
+                    } else {
+                        LazyVStack(spacing: 5) {
+                            ForEach(library.recentTracks) { track in
+                                TrackRow(track: track, isCurrent: player.currentTrack?.id == track.id,
+                                         artworkURL: library.artworkURL(for: track),
+                                         play: { player.play(library.recentTracks, startingAt: library.recentTracks.firstIndex(of: track) ?? 0, fileURL: library.fileURL) },
+                                         favorite: { library.toggleFavorite(track) })
+                                    .equatable().padding(.horizontal, 10).padding(.vertical, 4)
+                                    .background(.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                            }
+                        }
+                    }
+                }.padding(.horizontal, 18).padding(.bottom, 125)
+            }
+            .background(Color(red: 0.025, green: 0.027, blue: 0.038))
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Image(systemName: "clock.arrow.circlepath").foregroundStyle(.white.opacity(0.68)) } }
         }
     }
 }
@@ -812,38 +845,54 @@ private struct PlaylistsView: View {
     @ObservedObject var player: PlayerEngine
     @State private var showingCreate = false
     @State private var playlistName = ""
-
+    private let columns = [GridItem(.flexible(), spacing: 13), GridItem(.flexible(), spacing: 13)]
     var body: some View {
         NavigationStack {
-            List {
-                ForEach(library.playlists) { playlist in
-                    NavigationLink {
-                        PlaylistDetailView(playlist: playlist, library: library, player: player)
-                    } label: {
-                        Label {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(playlist.name)
-                                Text("\(library.tracks(in: playlist).count) треков").font(.caption).foregroundStyle(.secondary)
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("СОБРАНО ТОБОЙ").font(.caption2.weight(.bold)).tracking(2.2).foregroundStyle(.white.opacity(0.42))
+                        Text("Плейлисты").font(.system(size: 32, weight: .bold, design: .rounded)).tracking(-0.9).foregroundStyle(.white)
+                        Text("\(library.playlists.count) подборок для любого настроения").font(.subheadline).foregroundStyle(.white.opacity(0.48))
+                    }.padding(.top, 12)
+                    if library.playlists.isEmpty {
+                        PlaceholderView(title: "Нет плейлистов", subtitle: "Создай первый плейлист и собери в нём любимую музыку.", icon: "square.stack")
+                            .frame(maxWidth: .infinity).padding(.vertical, 55)
+                    } else {
+                        LazyVGrid(columns: columns, spacing: 18) {
+                            ForEach(library.playlists) { playlist in
+                                NavigationLink {
+                                    PlaylistDetailView(playlist: playlist, library: library, player: player)
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 9) {
+                                        ZStack(alignment: .bottomTrailing) {
+                                            ArtworkThumbnail(url: library.playlistArtworkURL(for: playlist), fallback: "music.note.list", prominentFallback: true)
+                                                .aspectRatio(1, contentMode: .fill)
+                                                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                            Image(systemName: "play.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(.black)
+                                                .frame(width: 34, height: 34).background(.white, in: Circle()).padding(9)
+                                        }
+                                        Text(playlist.name).font(.subheadline.weight(.semibold)).foregroundStyle(.white).lineLimit(1)
+                                        Text("\(library.tracks(in: playlist).count) треков").font(.caption).foregroundStyle(.white.opacity(0.46))
+                                    }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .contextMenu {
+                                    Button(role: .destructive) { library.delete(playlist) } label: { Label("Удалить плейлист", systemImage: "trash") }
+                                }
                             }
-                        } icon: {
-                            Image(systemName: "music.note.list")
-                                .frame(width: 42, height: 42)
-                                .background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
                         }
                     }
-                    .swipeActions {
-                        Button(role: .destructive) { library.delete(playlist) } label: { Label("Удалить", systemImage: "trash") }
+                }.padding(.horizontal, 18).padding(.bottom, 125)
+            }
+            .background(Color(red: 0.025, green: 0.027, blue: 0.038))
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showingCreate = true } label: {
+                        Image(systemName: "plus").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
+                            .frame(width: 36, height: 36).background(.white.opacity(0.09), in: Circle())
                     }
                 }
-            }
-            .overlay {
-                if library.playlists.isEmpty {
-                    PlaceholderView(title: "Нет плейлистов", subtitle: "Создай первый плейлист и добавь в него музыку.", icon: "square.stack")
-                }
-            }
-            .navigationTitle("Плейлисты")
-            .toolbar {
-                Button { showingCreate = true } label: { Image(systemName: "plus") }
             }
             .alert("Новый плейлист", isPresented: $showingCreate) {
                 TextField("Название", text: $playlistName)
@@ -1020,11 +1069,11 @@ private struct MiniPlayer: View {
                             Text(track.title)
                                 .font(.subheadline.weight(.semibold))
                                 .lineLimit(1)
-                                .foregroundStyle(.primary)
+                                .foregroundStyle(.white.opacity(0.94))
                             Text(track.artist)
                                 .font(.caption)
                                 .lineLimit(1)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.white.opacity(0.56))
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1036,6 +1085,7 @@ private struct MiniPlayer: View {
                 Button(action: togglePlayback) {
                     Image(systemName: isPlaying ? "pause.fill" : "play.fill")
                         .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(accentColor)
                         .frame(width: 38, height: 38)
                         .contentShape(Circle())
                 }
@@ -1056,7 +1106,7 @@ private struct MiniPlayer: View {
             GeometryReader { geometry in
                 ZStack(alignment: .leading) {
                     Capsule().fill(.white.opacity(0.12))
-                    Capsule().fill(.white.opacity(0.86))
+                    Capsule().fill(accentColor)
                         .frame(width: geometry.size.width * progressFraction)
                 }
             }
@@ -1066,6 +1116,7 @@ private struct MiniPlayer: View {
         .padding(.top, 9)
         .padding(.bottom, 8)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .preferredColorScheme(.dark)
         .overlay {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .stroke(accentColor.opacity(0.24), lineWidth: 1)
@@ -1664,7 +1715,11 @@ private struct SettingsView: View {
                     Text("Локальный музыкальный плеер. Без аккаунта и без DJ-переходов.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-            }.navigationTitle("Настройки")
+            }
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .background(Color(red: 0.025, green: 0.027, blue: 0.038))
+            .navigationTitle("Настройки")
             .fileExporter(isPresented: $showingBackupExport, document: ZIPFileDocument(url: backupURL),
                           contentType: .zip, defaultFilename: "MiMusic-Backup") { _ in }
             .fileImporter(isPresented: $showingBackupImport, allowedContentTypes: [.zip]) { result in
