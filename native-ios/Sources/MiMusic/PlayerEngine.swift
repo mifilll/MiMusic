@@ -5,11 +5,24 @@ import MediaPlayer
 import UIKit
 
 @MainActor
+final class PlayerProgress: ObservableObject {
+    @Published fileprivate(set) var currentTime: TimeInterval = 0
+    @Published fileprivate(set) var duration: TimeInterval = 0
+}
+
+@MainActor
 final class PlayerEngine: ObservableObject {
     @Published private(set) var currentTrack: Track?
     @Published private(set) var isPlaying = false
-    @Published private(set) var currentTime: TimeInterval = 0
-    @Published private(set) var duration: TimeInterval = 0
+    let progress = PlayerProgress()
+    var currentTime: TimeInterval {
+        get { progress.currentTime }
+        set { progress.currentTime = newValue }
+    }
+    var duration: TimeInterval {
+        get { progress.duration }
+        set { progress.duration = newValue }
+    }
     @Published private(set) var isShuffled = false
     @Published private(set) var repeatMode: RepeatMode = .off
     @Published private(set) var queueTracks: [Track] = []
