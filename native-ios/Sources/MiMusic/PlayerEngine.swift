@@ -127,7 +127,8 @@ final class PlayerEngine: ObservableObject {
 
     func seek(to seconds: TimeInterval) {
         let target = CMTime(seconds: max(0, min(seconds, duration)), preferredTimescale: 600)
-        player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
+        let tolerance = CMTime(seconds: 0.05, preferredTimescale: 600)
+        player.seek(to: target, toleranceBefore: tolerance, toleranceAfter: tolerance)
     }
 
     func next() {
