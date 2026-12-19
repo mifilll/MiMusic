@@ -61,7 +61,6 @@ struct MiMusicApp: App {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
-            .animation(.easeInOut(duration: 0.18), value: player.currentTrack?.id)
             .animation(.easeOut(duration: 0.16), value: isMiniPlayerHidden)
             .onChange(of: player.currentTrack?.id) { _ in
                 isMiniPlayerHidden = false
@@ -137,11 +136,22 @@ private struct LibraryView: View {
                 VStack(alignment: .leading, spacing: 30) {
                     header
 
-                    if let track = player.currentTrack {
-                        nowPlayingHero(track)
-                    } else {
-                        libraryHero
+                    ZStack {
+                        if let track = player.currentTrack {
+                            nowPlayingHero(track)
+                                .transition(.asymmetric(
+                                    insertion: .opacity.combined(with: .scale(scale: 0.975, anchor: .top)),
+                                    removal: .opacity
+                                ))
+                        } else {
+                            libraryHero
+                                .transition(.asymmetric(
+                                    insertion: .opacity.combined(with: .scale(scale: 0.985, anchor: .top)),
+                                    removal: .opacity
+                                ))
+                        }
                     }
+                    .animation(.spring(response: 0.42, dampingFraction: 0.88), value: player.currentTrack != nil)
 
                     if !library.artists.isEmpty {
                         artistsShortcut
@@ -1290,6 +1300,9 @@ private struct MiniPlayer: View {
     let artworkURL: URL?
     @ObservedObject var progress: PlayerProgress
     @State private var accentColor = Color(red: 0.40, green: 0.72, blue: 0.92)
+    @GestureState private var horizontalDrag: CGFloat = 0
+    @State private var dismissalOffset: CGFloat = 0
+    @State private var isDismissing = false
     var togglePlayback: () -> Void
     var next: () -> Void
     var open: () -> Void
@@ -1364,13 +1377,29 @@ private struct MiniPlayer: View {
         .shadow(color: .black.opacity(0.30), radius: 14, y: 5)
         .shadow(color: accentColor.opacity(0.12), radius: 18, y: 3)
         .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .highPriorityGesture(
-            DragGesture(minimumDistance: 22, coordinateSpace: .local)
+        .offset(x: isDismissing ? dismissalOffset : horizontalDrag)
+        .opacity(isDismissing ? 0 : 1 - min(abs(horizontalDrag) / 420, 0.18))
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 12, coordinateSpace: .local)
+                .updating($horizontalDrag) { value, state, _ in
+                    guard !isDismissing,
+                          abs(value.translation.width) > abs(value.translation.height) else { return }
+                    state = value.translation.width
+                }
                 .onEnded { value in
                     let horizontal = value.translation.width
-                    guard abs(horizontal) > 80,
-                          abs(horizontal) > abs(value.translation.height) * 1.25 else { return }
-                    close()
+                    guard abs(horizontal) > 90,
+                          abs(horizontal) > abs(value.translation.height) * 1.15,
+                          !isDismissing else { return }
+
+                    let direction: CGFloat = horizontal < 0 ? -1 : 1
+                    withAnimation(.interactiveSpring(response: 0.28, dampingFraction: 0.86)) {
+                        isDismissing = true
+                        dismissalOffset = direction * 520
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) {
+                        close()
+                    }
                 }
         )
         .accessibilityHint("Смахни влево или вправо, чтобы остановить трек")
