@@ -582,7 +582,7 @@ final class LibraryStore: ObservableObject {
                     let parts = path.split(separator: "/", omittingEmptySubsequences: true)
                     guard parts.count == 2, let folder = destinations[String(parts[0])] else { continue }
                     let name = String(parts[1])
-                    guard name != ".", name != "..", !name.contains("\\\\"),
+                    guard name != ".", name != "..", !name.contains("\\"),
                           !name.contains("/") else { continue }
                     let destination = folder.appendingPathComponent(name)
                     do { try data.write(to: destination, options: .atomic); restoredFiles += 1 }
@@ -592,7 +592,7 @@ final class LibraryStore: ObservableObject {
                 let validTracks = decodedTracks.filter {
                     FileManager.default.fileExists(atPath: audioFolder.appendingPathComponent($0.fileName).path)
                 }
-                let availableIDs = Set(validTracks.map(\\.id))
+                let availableIDs = Set(validTracks.map(\.id))
                 let recentIDs = (entries["metadata/recent.json"].flatMap {
                     try? JSONDecoder().decode([UUID].self, from: $0)
                 } ?? []).filter { availableIDs.contains($0) }
