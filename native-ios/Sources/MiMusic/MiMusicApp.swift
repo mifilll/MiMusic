@@ -746,7 +746,7 @@ private struct MiniPlayer: View {
     var open: () -> Void
     var close: () -> Void
 
-    private var progress: CGFloat {
+    private var progressFraction: CGFloat {
         guard progress.duration.isFinite, progress.duration > 0 else { return 0 }
         return CGFloat(min(max(progress.currentTime / progress.duration, 0), 1))
     }
@@ -798,7 +798,7 @@ private struct MiniPlayer: View {
                 ZStack(alignment: .leading) {
                     Capsule().fill(.white.opacity(0.12))
                     Capsule().fill(.white.opacity(0.86))
-                        .frame(width: geometry.size.width * progress)
+                        .frame(width: geometry.size.width * progressFraction)
                 }
             }
             .frame(height: 2)
