@@ -38,7 +38,7 @@ jobs:
           if-no-files-found: error
 
       - name: Boot simulator and launch MiMusic
-        timeout-minutes: 5
+        timeout-minutes: 10
         run: |
           DEVICE_ID=$(xcrun simctl list devices available | grep -m1 -E 'iPhone .*\([0-9A-F-]{36}\)' | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
           if [ -z "$DEVICE_ID" ]; then
