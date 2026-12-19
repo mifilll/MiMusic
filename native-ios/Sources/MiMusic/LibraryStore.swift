@@ -474,16 +474,19 @@ final class LibraryStore: ObservableObject {
     }
 
     func recordListening(_ track: Track, seconds: TimeInterval) {
-        guard seconds.isFinite, seconds > 0, seconds <= 2.5,
-              trackLookup[track.id] != nil else { return }
-        let artists = artistNames(for: track)
-        guard !artists.isEmpty else { return }
-        for artist in artists {
+        guard seconds.isFinite, seconds > 0, seconds <= 2.5 else { return }
+
+        // Total listening time is independent of whether the audio file has artist tags.
+        pendingListeningSeconds += seconds
+
+        for artist in artistNames(for: track) {
             let key = artistProfileKey(artist)
             pendingListeningByArtist[key, default: 0] += seconds
         }
-        pendingListeningSeconds += seconds
-        if pendingListeningSeconds >= 15 {
+
+        // Persist frequently so the statistics screen reflects playback without waiting
+        // for the app to enter the background or for a long batch to accumulate.
+        if pendingListeningSeconds >= 5 {
             flushListeningStats()
         }
     }
