@@ -127,14 +127,25 @@ final class PlayerEngine: ObservableObject {
     }
 
     func previous() {
-        if currentTime > 3 {
+        // During playback, the first press restarts the current track.
+        // At the end of a track, however, Previous must navigate to the
+        // preceding queue item instead of repeatedly seeking the ended item.
+        let hasReachedEnd = duration > 0 && currentTime >= duration - 0.5
+        if currentTime > 3 && !hasReachedEnd {
             seek(to: 0)
             return
         }
+
         let previousTrack = playbackQueue.moveToPrevious()
-        guard previousTrack != nil else { seek(to: 0); return }
-        if previousTrack?.id == currentTrack?.id {
+        guard let previousTrack else {
             seek(to: 0)
+            if !isPlaying { resume() }
+            return
+        }
+
+        if previousTrack.id == currentTrack?.id {
+            seek(to: 0)
+            if !isPlaying { resume() }
         } else {
             playCurrent()
         }
