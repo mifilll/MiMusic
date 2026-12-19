@@ -2,26 +2,7 @@ import AVFoundation
 import Combine
 import Foundation
 import MediaPlayer
-
-enum PlaybackPitchMode: String, CaseIterable, Identifiable {
-    case preserve
-    case varispeed
-
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .preserve: return "Сохранять тон"
-        case .varispeed: return "Менять тон"
-        }
-    }
-
-    var audioTimePitchAlgorithm: AVAudioTimePitchAlgorithm {
-        switch self {
-        case .preserve: return .spectral
-        case .varispeed: return .varispeed
-        }
-    }
-}
+import UIKit
 
 @MainActor
 final class PlayerEngine: ObservableObject {
@@ -34,23 +15,7 @@ final class PlayerEngine: ObservableObject {
     @Published private(set) var queueTracks: [Track] = []
     @Published private(set) var queueCurrentTrackID: UUID?
     @Published private(set) var queueCurrentPosition: Int?
-    @Published var playbackRate: Float = 1.0 {
-        didSet {
-            UserDefaults.standard.set(playbackRate, forKey: PreferenceKey.playbackRate)
-            if isPlaying { player.rate = playbackRate }
-            updatePlaybackState()
-        }
-    }
-    @Published var pitchMode: PlaybackPitchMode = .preserve {
-        didSet {
-            UserDefaults.standard.set(pitchMode.rawValue, forKey: PreferenceKey.pitchMode)
-            applyPitchMode()
-        }
-    }
-
     private enum PreferenceKey {
-        static let playbackRate = "MiMusic.playbackRate"
-        static let pitchMode = "MiMusic.pitchMode"
         static let shuffle = "MiMusic.shuffle"
         static let repeatMode = "MiMusic.repeatMode"
     }
@@ -60,16 +25,12 @@ final class PlayerEngine: ObservableObject {
     private var timeObserver: Any?
     private var fileURLProvider: ((Track) -> URL?)?
     var onTrackStarted: ((Track) -> Void)?
+    var onArtworkRequested: ((Track) -> UIImage?)?
     var onListeningTime: ((Track, TimeInterval) -> Void)?
     private var previousProgressTime: TimeInterval?
 
     init() {
         let defaults = UserDefaults.standard
-        if defaults.object(forKey: PreferenceKey.playbackRate) != nil {
-            let savedRate = defaults.float(forKey: PreferenceKey.playbackRate)
-            playbackRate = [0.75, 1.0, 1.25, 1.5, 2.0].contains(savedRate) ? savedRate : 1.0
-        }
-        pitchMode = PlaybackPitchMode(rawValue: defaults.string(forKey: PreferenceKey.pitchMode) ?? "") ?? .preserve
         isShuffled = defaults.bool(forKey: PreferenceKey.shuffle)
         repeatMode = RepeatMode(rawValue: defaults.string(forKey: PreferenceKey.repeatMode) ?? "") ?? .off
         configureAudioSession()
@@ -134,7 +95,7 @@ final class PlayerEngine: ObservableObject {
             player.seek(to: .zero) { [weak self] _ in
                 Task { @MainActor in
                     guard let self, self.currentTrack != nil else { return }
-                    self.player.playImmediately(atRate: self.playbackRate)
+                    self.player.playImmediately(atRate: 1.0)
                     self.isPlaying = true
                     self.currentTime = 0
                     self.updatePlaybackState()
@@ -142,7 +103,7 @@ final class PlayerEngine: ObservableObject {
             }
             return
         }
-        player.playImmediately(atRate: playbackRate)
+        player.playImmediately(atRate: 1.0)
         isPlaying = true
         updatePlaybackState()
     }
@@ -241,7 +202,6 @@ final class PlayerEngine: ObservableObject {
         previousProgressTime = 0
         duration = track.duration
         player.replaceCurrentItem(with: AVPlayerItem(url: url))
-        applyPitchMode()
         player.playImmediately(atRate: playbackRate)
         isPlaying = true
         updateNowPlaying(track)
@@ -257,10 +217,6 @@ final class PlayerEngine: ObservableObject {
         }
         playCurrent()
         refreshQueueSnapshot()
-    }
-
-    private func applyPitchMode() {
-        player.currentItem?.audioTimePitchAlgorithm = pitchMode.audioTimePitchAlgorithm
     }
 
     private func configureAudioSession() {
@@ -298,20 +254,24 @@ final class PlayerEngine: ObservableObject {
         MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
         if var info = MPNowPlayingInfoCenter.default().nowPlayingInfo {
             info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = currentTime
-            info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? playbackRate : 0
+            info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? 1.0 : 0.0
             MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         }
     }
 
     private func updateNowPlaying(_ track: Track) {
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = [
+        var info: [String: Any] = [
             MPMediaItemPropertyTitle: track.title,
             MPMediaItemPropertyArtist: track.artist,
             MPMediaItemPropertyAlbumTitle: track.album,
             MPMediaItemPropertyPlaybackDuration: duration,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: currentTime,
-            MPNowPlayingInfoPropertyPlaybackRate: playbackRate
+            MPNowPlayingInfoPropertyPlaybackRate: 1.0
         ]
+        if let image = onArtworkRequested?(track) {
+            info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+        }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         MPNowPlayingInfoCenter.default().playbackState = .playing
     }
 }
