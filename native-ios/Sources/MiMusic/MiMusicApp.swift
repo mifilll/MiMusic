@@ -645,8 +645,13 @@ private struct PlaybackQueueView: View {
                         }
                         .padding(.vertical, 2)
                     }
+                    .onMove { source, destination in
+                        guard let index = source.first else { return }
+                        player.moveQueuedTrack(from: index, to: destination)
+                    }
                 }
             }
+            .environment(\.editMode, .constant(.active))
             .listStyle(.insetGrouped)
             .navigationTitle("Очередь воспроизведения")
             .navigationBarTitleDisplayMode(.inline)
