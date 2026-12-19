@@ -1,4 +1,5 @@
 import PhotosUI
+import ImageIO
 import UIKit
 import SwiftUI
 import UniformTypeIdentifiers
@@ -815,10 +816,36 @@ private struct MiniPlayer: View {
 }
 
 
+private enum ArtworkImageCache {
+    private static let cache = NSCache<NSString, UIImage>()
+
+    static func image(at url: URL, maxPixelSize: CGFloat) -> UIImage? {
+        let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+        let modified = values?.contentModificationDate?.timeIntervalSince1970 ?? 0
+        let size = values?.fileSize ?? 0
+        let key = "\(url.path)|\(modified)|\(size)|\(Int(maxPixelSize))" as NSString
+        if let cached = cache.object(forKey: key) { return cached }
+
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: Int(maxPixelSize)
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            return nil
+        }
+        let image = UIImage(cgImage: cgImage)
+        cache.setObject(image, forKey: key, cost: cgImage.bytesPerRow * cgImage.height)
+        return image
+    }
+}
+
 private struct ArtworkThumbnail: View {
     let url: URL?
     let fallback: String
     var prominentFallback = false
+    var maxPixelSize: CGFloat = 512
     @State private var image: UIImage?
 
     var body: some View {
@@ -852,8 +879,9 @@ private struct ArtworkThumbnail: View {
                 image = nil
                 return
             }
-            image = await Task.detached(priority: .userInitiated) {
-                UIImage(contentsOfFile: url.path)
+            let pixelSize = maxPixelSize
+            image = await Task.detached(priority: .utility) {
+                ArtworkImageCache.image(at: url, maxPixelSize: pixelSize)
             }.value
         }
     }
@@ -1154,10 +1182,11 @@ private struct PlaybackQueueView: View {
 private struct AlbumArtwork: View {
     let track: Track?
     var artworkURL: URL? = nil
+    @State private var image: UIImage?
 
     var body: some View {
         ZStack {
-            if let artworkURL, let image = UIImage(contentsOfFile: artworkURL.path) {
+            if let image {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
@@ -1202,6 +1231,15 @@ private struct AlbumArtwork: View {
                 .stroke(.white.opacity(0.12), lineWidth: 1)
         }
         .shadow(color: .black.opacity(0.38), radius: 24, y: 14)
+        .task(id: artworkURL) {
+            guard let artworkURL else {
+                image = nil
+                return
+            }
+            image = await Task.detached(priority: .utility) {
+                ArtworkImageCache.image(at: artworkURL, maxPixelSize: 1400)
+            }.value
+        }
     }
 }
 
