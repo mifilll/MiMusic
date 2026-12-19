@@ -71,12 +71,17 @@ jobs:
           xcrun simctl bootstatus "$DEVICE_ID" -b
           xcrun simctl install "$DEVICE_ID" build/DerivedData/Build/Products/Debug-iphonesimulator/MiMusic.app
           xcrun simctl launch "$DEVICE_ID" com.mifilll.mimusic
-          mkdir -p build/smoke-test
+          mkdir -p build/smoke-test/screenshots
           sleep 3
-          xcrun simctl io "$DEVICE_ID" screenshot build/smoke-test/mimusic-launch.png
-      - name: Upload launch screenshot
+          xcrun simctl io "$DEVICE_ID" screenshot build/smoke-test/screenshots/01-library.png
+          for route in favorites recent playlists settings; do
+            xcrun simctl openurl "$DEVICE_ID" "mimusic://$route"
+            sleep 2
+            xcrun simctl io "$DEVICE_ID" screenshot "build/smoke-test/screenshots/$route.png"
+          done
+      - name: Upload simulator screenshots
         uses: actions/upload-artifact@v4
         with:
-          name: MiMusic-Simulator-Smoke-Test
-          path: build/smoke-test/mimusic-launch.png
+          name: MiMusic-Simulator-Screenshots
+          path: build/smoke-test/screenshots/
           if-no-files-found: error
