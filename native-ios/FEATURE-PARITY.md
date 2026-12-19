@@ -39,13 +39,12 @@ Inventory checked against the current `main:index.html` source (2026-12-19):
 - JSON metadata/playlist manifest export and import.
 - AVPlayer playback, seek, previous/next, playback-rate selection.
 - Background audio session and lock-screen / headset remote commands.
-- Mini-player and Now Playing sheet.
+- Mini-player and Now Playing sheet, including manual track artwork selection from Photos and artwork reset.
 - iOS Simulator build, app launch, and core model tests pass in GitHub Actions.
 
 ### Missing or incomplete compared with the web app
 
-- Manual cover selection and artwork display in the full-screen player; embedded artwork extraction/persistence and library/mini-player display are implemented, with device-file verification still pending.
-- Manual cover selection and artwork display in the full-screen player; embedded artwork extraction/persistence and library/mini-player display are implemented, with device-file verification still pending.
+- Manual cover selection from Photos and artwork display in the full-screen player are implemented; Simulator/device flow verification is pending.
 - Artist and album browsing with detail pages, track counts, and play-all; multi-artist splitting supports comma, semicolon, ampersand, and feat./ft./featuring separators.
 - Artist pages, custom avatars, play-all, and listening statistics.
 - Track metadata editor (title, artist, and album editing from the library context menu).
@@ -62,7 +61,7 @@ Inventory checked against the current `main:index.html` source (2026-12-19):
 ## Delivery sequence
 
 1. **Playback correctness:** queue state, queue UI/reordering, shuffle/repeat, end-of-track behavior, and model tests are implemented. Verify with bundled test audio in Simulator.
-2. **Library parity:** embedded artwork extraction/persistence and library/mini-player display are implemented; track metadata editing and artist/album browsing/detail pages are implemented. Next are manual artwork selection, custom artist avatars, listening-time statistics, and richer multi-disc album grouping.
+2. **Library parity:** embedded artwork extraction/persistence and library/mini-player display are implemented; track metadata editing and artist/album browsing/detail pages are implemented. Next are custom artist avatars, listening-time statistics, and richer multi-disc album grouping.
 3. **Playlist parity:** cover/author editing, queue insertion, robust reorder and deletion.
 4. **Data portability:** ZIP backup/restore including audio and artwork; validate partial failures and duplicate handling.
 5. **Player settings:** reliable speed presets, explicit pitch mode if supported, saved preferences. Keep DJ mixing excluded.
