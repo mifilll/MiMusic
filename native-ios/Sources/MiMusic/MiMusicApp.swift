@@ -1570,7 +1570,7 @@ private struct NowPlayingView: View {
                             .shadow(color: accentColor.opacity(0.23), radius: 34, y: 16)
                             .animation(.easeInOut(duration: 0.65), value: player.currentTrack?.id)
 
-                        if let track = visibleTrack {
+                        if let track = player.currentTrack {
                             HStack(spacing: 18) {
                                 PhotosPicker(selection: $selectedArtwork, matching: .images) {
                                     Label("Обложка", systemImage: "photo")
@@ -1621,7 +1621,7 @@ private struct NowPlayingView: View {
                                 }
                             }
                             Spacer(minLength: 0)
-                            if let track = visibleTrack {
+                            if let track = player.currentTrack {
                                 Button {
                                     library.toggleFavorite(track)
                                 } label: {
