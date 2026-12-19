@@ -525,6 +525,22 @@ private struct NowPlayingView: View {
                         .buttonStyle(.plain)
                         .padding(.top, 2)
 
+                        HStack(spacing: 34) {
+                            Button { player.toggleShuffle() } label: {
+                                Label("Перемешать", systemImage: "shuffle")
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(player.isShuffled ? .white : .white.opacity(0.48))
+                            }
+                            Button { player.cycleRepeatMode() } label: {
+                                Label(player.repeatMode.title,
+                                      systemImage: player.repeatMode == .one ? "repeat.1" : "repeat")
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(player.repeatMode == .off ? .white.opacity(0.48) : .white)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.top, 2)
+
                         VStack(alignment: .leading, spacing: 10) {
                             HStack {
                                 Text("СКОРОСТЬ ВОСПРОИЗВЕДЕНИЯ")
