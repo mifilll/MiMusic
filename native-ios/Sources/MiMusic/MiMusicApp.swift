@@ -74,12 +74,19 @@ struct MiMusicApp: App {
                 }
                 WidgetSync.update(player: player, library: library)
             }
+            .onChange(of: library.tracks.map(\.id)) { _ in
+                // The library is loaded asynchronously; publish a fresh snapshot once it arrives.
+                WidgetSync.update(player: player, library: library)
+            }
             .onChange(of: library.favoriteTracks.map(\.id)) { _ in
                 WidgetSync.update(player: player, library: library)
             }
             .onChange(of: scenePhase) { phase in
                 if phase != .active {
                     library.flushListeningStats()
+                } else {
+                    // Refresh after returning from the background so WidgetKit gets current data.
+                    WidgetSync.update(player: player, library: library)
                 }
             }
             .onChange(of: player.isPlaying) { isPlaying in
@@ -2079,6 +2086,23 @@ private struct SettingsView: View {
                 Section("Медиатека") {
                     LabeledContent("Треков", value: "\(library.tracks.count)")
                     LabeledContent("Плейлистов", value: "\(library.playlists.count)")
+                }
+                Section("Виджеты") {
+                    LabeledContent(
+                        "Общий контейнер",
+                        value: WidgetSharedStore.sharedContainerAvailable ? "Доступен" : "Недоступен"
+                    )
+                    LabeledContent(
+                        "Общие настройки",
+                        value: WidgetSharedStore.sharedDefaultsAvailable ? "Доступны" : "Недоступны"
+                    )
+                    LabeledContent(
+                        "Проверка записи",
+                        value: WidgetSharedStore.writeReadCheckPassed ? "Пройдена" : "Не пройдена"
+                    )
+                    Text("Если контейнер недоступен, проверь подпись приложения и расширения: оба должны иметь одну группу group.com.mifilll.mimusic.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
                 Section("Полная резервная копия") {
                     Button {
