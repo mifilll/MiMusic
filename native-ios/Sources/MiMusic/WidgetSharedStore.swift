@@ -29,6 +29,26 @@ enum WidgetSharedStore {
         UserDefaults(suiteName: appGroupIdentifier)
     }
 
+    static var sharedContainerAvailable: Bool {
+        FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: appGroupIdentifier
+        ) != nil
+    }
+
+    static var sharedDefaultsAvailable: Bool {
+        sharedDefaults != nil
+    }
+
+    static var writeReadCheckPassed: Bool {
+        guard sharedContainerAvailable, let defaults = sharedDefaults else { return false }
+        let key = "MiMusic.widget.app-group.probe"
+        let value = "MiMusic-AppGroup-OK"
+        defaults.set(value, forKey: key)
+        let passed = defaults.string(forKey: key) == value
+        defaults.removeObject(forKey: key)
+        return passed
+    }
+
     static func loadSnapshot() -> WidgetSnapshot {
         guard let data = sharedDefaults?.data(forKey: snapshotKey),
               let snapshot = try? JSONDecoder().decode(WidgetSnapshot.self, from: data) else {
