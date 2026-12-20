@@ -236,23 +236,42 @@ private struct LibraryView: View {
                         .foregroundStyle(.white.opacity(0.48))
                 }
                 Spacer()
-                Menu {
-                    NavigationLink {
-                        ArtistBrowserView(library: library, player: player)
+                HStack(spacing: 10) {
+                    Button {
+                        showingImporter = true
                     } label: {
-                        Label("Артисты и статистика", systemImage: "music.mic")
+                        Image(systemName: "plus")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 46, height: 46)
+                            .background(.white.opacity(0.10), in: Circle())
                     }
-                    NavigationLink {
-                        AlbumBrowserView(library: library, player: player)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Добавить музыку")
+
+                    Menu {
+                        Button {
+                            showingImporter = true
+                        } label: {
+                            Label("Добавить музыку", systemImage: "plus")
+                        }
+                        NavigationLink {
+                            ArtistBrowserView(library: library, player: player)
+                        } label: {
+                            Label("Артисты и статистика", systemImage: "music.mic")
+                        }
+                        NavigationLink {
+                            AlbumBrowserView(library: library, player: player)
+                        } label: {
+                            Label("Альбомы", systemImage: "square.stack")
+                        }
                     } label: {
-                        Label("Альбомы", systemImage: "square.stack")
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.82))
+                            .frame(width: 46, height: 46)
+                            .background(.white.opacity(0.06), in: Circle())
                     }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.82))
-                        .frame(width: 46, height: 46)
-                        .background(.white.opacity(0.06), in: Circle())
                 }
             }
         }
