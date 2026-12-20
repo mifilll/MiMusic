@@ -2,6 +2,20 @@ import SwiftUI
 import UIKit
 import WidgetKit
 
+
+private extension View {
+    @ViewBuilder
+    func miMusicWidgetBackground() -> some View {
+        if #available(iOSApplicationExtension 17.0, *) {
+            containerBackground(for: .widget) {
+                Color(red: 0.025, green: 0.027, blue: 0.038)
+            }
+        } else {
+            background(Color(red: 0.025, green: 0.027, blue: 0.038))
+        }
+    }
+}
+
 private struct MiMusicWidgetEntry: TimelineEntry {
     let date: Date
     let snapshot: WidgetSnapshot
@@ -28,7 +42,7 @@ struct MiMusicNowPlayingWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: MiMusicWidgetProvider()) { entry in
             NowPlayingWidgetView(snapshot: entry.snapshot)
-                .background(Color(red: 0.025, green: 0.027, blue: 0.038))
+                .miMusicWidgetBackground()
         }
         .configurationDisplayName("Сейчас играет")
         .description("Текущий трек и обложка MiMusic.")
