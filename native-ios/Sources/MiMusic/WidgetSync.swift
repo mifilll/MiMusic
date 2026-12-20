@@ -14,6 +14,9 @@ enum WidgetSync {
             updatedAt: .now
         )
         WidgetSharedStore.saveSnapshot(snapshot)
+        if !WidgetSharedStore.sharedContainerAvailable {
+            print("MiMusic widgets: App Group container is unavailable. Check signed app and extension entitlements.")
+        }
         WidgetCenter.shared.reloadAllTimelines()
     }
 
