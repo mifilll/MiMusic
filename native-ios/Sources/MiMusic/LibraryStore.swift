@@ -663,6 +663,147 @@ final class LibraryStore: ObservableObject {
         lastLibraryImportSummary = summary
     }
 
+    /// Imports a bot-generated package additively. Unlike a full backup restore,
+    /// this never replaces existing tracks, playlists, favorites, or listening history.
+    func importPackage(from url: URL) {
+        Task { @MainActor in
+            let hasAccess = url.startAccessingSecurityScopedResource()
+            defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }
+
+            let knownIDs = Set(tracks.map(\\.id))
+            let audioDirectory = self.audioDirectory
+            let artworkDirectory = self.artworkDirectory
+
+            let result = await Task.detached(priority: .utility) {
+                struct PackageMarker: Decodable {
+                    let format: String
+                    let version: Int
+                }
+
+                struct PackageResult {
+                    let tracks: [Track]
+                    let importedFiles: Int
+                    let duplicates: Int
+                    let missingAudio: Int
+                }
+
+                // Keep ZIP parsing bounded. The archive is read as a whole by the
+                // current lightweight ZIP reader, so reject unexpectedly large files.
+                guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+                      let fileSize = attributes[.size] as? NSNumber,
+                      fileSize.intValue > 0,
+                      fileSize.intValue <= 512 * 1024 * 1024,
+                      let archiveData = try? Data(contentsOf: url),
+                      let entries = ZIPStoreArchive.read(archiveData),
+                      let markerData = entries["metadata/package.json"],
+                      let marker = try? JSONDecoder().decode(PackageMarker.self, from: markerData),
+                      marker.format == "mimusic-package", marker.version == 1,
+                      let libraryData = entries["metadata/library.json"],
+                      let decodedTracks = try? JSONDecoder().decode([Track].self, from: libraryData),
+                      !decodedTracks.isEmpty else {
+                    return nil as PackageResult?
+                }
+
+                func safeFileName(_ value: String) -> String? {
+                    guard !value.isEmpty, value != ".", value != "..",
+                          !value.contains("/"), !value.contains("\\\\"),
+                          !value.contains(":"), !value.hasPrefix(".") else { return nil }
+                    return value
+                }
+
+                var imported: [Track] = []
+                var importedFiles = 0
+                var duplicates = 0
+                var missingAudio = 0
+                var seenIDs = knownIDs
+
+                // Validate all selected entries before writing any user files.
+                var prepared: [(track: Track, audio: Data, artwork: Data?, audioName: String, artworkName: String?)] = []
+                for track in decodedTracks {
+                    guard !seenIDs.contains(track.id) else {
+                        duplicates += 1
+                        continue
+                    }
+                    guard let sourceAudioName = safeFileName(track.fileName),
+                          let audio = entries["Audio/\\(sourceAudioName)"],
+                          !audio.isEmpty else {
+                        missingAudio += 1
+                        continue
+                    }
+                    let ext = URL(fileURLWithPath: sourceAudioName).pathExtension.lowercased()
+                    guard ["mp3", "m4a", "aac", "wav", "aif", "aiff", "caf", "flac", "mp4"].contains(ext),
+                          track.duration.isFinite, track.duration >= 0 else {
+                        missingAudio += 1
+                        continue
+                    }
+
+                    var artwork: Data?
+                    var artworkName: String?
+                    if let sourceArtwork = track.artworkFileName,
+                       let safeArtworkName = safeFileName(sourceArtwork),
+                       let data = entries["Artwork/\\(safeArtworkName)"], !data.isEmpty {
+                        artwork = data
+                        let imageExt = URL(fileURLWithPath: safeArtworkName).pathExtension.lowercased()
+                        artworkName = "\\(track.id.uuidString).\\(["jpg", "jpeg", "png", "heic", "webp"].contains(imageExt) ? imageExt : "jpg")"
+                    }
+
+                    let storedAudioName = "\\(track.id.uuidString)-audio.\\(ext)"
+                    prepared.append((track, audio, artwork, storedAudioName, artworkName))
+                    seenIDs.insert(track.id)
+                }
+
+                // Files receive app-generated names; archive paths are never used as
+                // destination paths, preventing traversal and accidental overwrites.
+                do {
+                    for item in prepared {
+                        try item.audio.write(to: audioDirectory.appendingPathComponent(item.audioName), options: .atomic)
+                        if let artwork = item.artwork, let artworkName = item.artworkName {
+                            try artwork.write(to: artworkDirectory.appendingPathComponent(artworkName), options: .atomic)
+                            importedFiles += 1
+                        }
+                        let restored = Track(
+                            id: item.track.id,
+                            title: item.track.title,
+                            artist: item.track.artist,
+                            album: item.track.album,
+                            duration: item.track.duration,
+                            fileName: item.audioName,
+                            artworkFileName: item.artworkName,
+                            isFavorite: item.track.isFavorite,
+                            dateAdded: item.track.dateAdded
+                        )
+                        imported.append(restored)
+                        importedFiles += 1
+                    }
+                } catch {
+                    // A write failure aborts the import. Already-written files are
+                    // removed so the manifest is not left in a partially imported state.
+                    for track in imported {
+                        try? FileManager.default.removeItem(at: audioDirectory.appendingPathComponent(track.fileName))
+                        if let name = track.artworkFileName {
+                            try? FileManager.default.removeItem(at: artworkDirectory.appendingPathComponent(name))
+                        }
+                    }
+                    return nil
+                }
+
+                return PackageResult(tracks: imported, importedFiles: importedFiles,
+                                     duplicates: duplicates, missingAudio: missingAudio)
+            }.value
+
+            guard let result else {
+                lastLibraryImportSummary = "Не удалось импортировать пакет MiMusic. Проверь ZIP: нужен пакет версии 1 с корректными метаданными и аудиофайлами."
+                return
+            }
+
+            if !result.tracks.isEmpty {
+                tracks.append(contentsOf: result.tracks)
+                save()
+            }
+            lastLibraryImportSummary = "Добавлено треков: \\(result.tracks.count). Дубликатов пропущено: \\(result.duplicates). Без аудио пропущено: \\(result.missingAudio). Файлов сохранено: \\(result.importedFiles). Существующая медиатека сохранена."
+        }
+    }
+
     func exportBackup() async -> URL? {
         // Snapshot observable state on the main actor; file IO, encoding and ZIP assembly
         // run on a utility executor so a large library cannot freeze the settings screen.
