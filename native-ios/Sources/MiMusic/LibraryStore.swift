@@ -747,11 +747,16 @@ final class LibraryStore: ObservableObject {
 
                 // Files receive app-generated names; archive paths are never used as
                 // destination paths, preventing traversal and accidental overwrites.
+                var writtenFiles: [URL] = []
                 do {
                     for item in prepared {
-                        try item.audio.write(to: audioDirectory.appendingPathComponent(item.audioName), options: .atomic)
+                        let audioURL = audioDirectory.appendingPathComponent(item.audioName)
+                        try item.audio.write(to: audioURL, options: .atomic)
+                        writtenFiles.append(audioURL)
                         if let artwork = item.artwork, let artworkName = item.artworkName {
-                            try artwork.write(to: artworkDirectory.appendingPathComponent(artworkName), options: .atomic)
+                            let artworkURL = artworkDirectory.appendingPathComponent(artworkName)
+                            try artwork.write(to: artworkURL, options: .atomic)
+                            writtenFiles.append(artworkURL)
                             importedFiles += 1
                         }
                         let restored = Track(
@@ -771,11 +776,8 @@ final class LibraryStore: ObservableObject {
                 } catch {
                     // A write failure aborts the import. Already-written files are
                     // removed so the manifest is not left in a partially imported state.
-                    for track in imported {
-                        try? FileManager.default.removeItem(at: audioDirectory.appendingPathComponent(track.fileName))
-                        if let name = track.artworkFileName {
-                            try? FileManager.default.removeItem(at: artworkDirectory.appendingPathComponent(name))
-                        }
+                    for file in writtenFiles {
+                        try? FileManager.default.removeItem(at: file)
                     }
                     return nil
                 }
