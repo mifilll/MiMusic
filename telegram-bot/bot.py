@@ -281,7 +281,7 @@ async def handle_audio(message: Message, bot: Bot):
     original_name = getattr(media, "file_name", None) or f"audio_{uuid.uuid4().hex}.mp3"
     extension = Path(original_name).suffix.lower()
     if extension not in AUDIO_EXTENSIONS:
-        await message.answer("Этот формат пока не поддерживается. Пришли MP3, M4A, AAC, WAV, AIFF, FLAC, OGG или OPUS.")
+        await message.answer("Этот формат пока не поддерживается. Пришли MP3, M4A, AAC, WAV, AIFF, FLAC.")
         return
     if media.file_size and media.file_size > 20 * 1024 * 1024:
         await message.answer("Файл больше 20 МБ — облачный Telegram Bot API не позволяет боту скачать его. Для больших файлов понадобится отдельный локальный Bot API сервер.")
