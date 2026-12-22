@@ -33,7 +33,7 @@ AUDIO_DIR = DATA_DIR / "audio"
 ART_DIR = DATA_DIR / "artwork"
 DB_PATH = DATA_DIR / "library.sqlite3"
 PAGE_SIZE = 8
-AUDIO_EXTENSIONS = {".mp3", ".m4a", ".aac", ".wav", ".aif", ".aiff", ".flac", ".mp4", ".ogg", ".opus"}
+AUDIO_EXTENSIONS = {".mp3", ".m4a", ".aac", ".wav", ".aif", ".aiff", ".flac", ".mp4"}
 
 if not TOKEN:
     raise RuntimeError("BOT_TOKEN is required")
