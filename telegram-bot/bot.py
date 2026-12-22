@@ -312,8 +312,7 @@ async def handle_audio(message: Message, bot: Bot):
             str(audio_path), audio_name, artwork_name, datetime.now(timezone.utc).timestamp()
         ))
         await message.answer(
-            f"Добавлено в библиотеку MiMusic:\n**{title}**\n{artist}\nАльбом: {album}",
-            parse_mode="Markdown",
+            f"Добавлено в библиотеку MiMusic:\n{title}\n{artist}\nАльбом: {album}",
             reply_markup=menu(),
         )
     except Exception:
