@@ -1,46 +1,70 @@
 # MiMusic Library Bot
 
-Telegram-based companion for building a personal MiMusic collection and exporting selected tracks as an iOS-importable ZIP package.
+A private Telegram companion for building a personal MiMusic collection and exporting selected tracks as an iOS-importable ZIP package.
+
+## Current functionality
+
+- Private bot access restricted by `ALLOWED_TELEGRAM_USER_IDS`.
+- Accepts user-supplied audio files (MP3, M4A, AAC, WAV, AIFF, FLAC, OGG, OPUS).
+- Reads embedded title, artist, album, duration, and cover art where supported by Mutagen.
+- If embedded cover art is absent, optionally searches iTunes for artwork. This lookup supplies metadata/artwork only; it does not download the recording.
+- Maintains a separate SQLite library and media folders for each authorized Telegram user.
+- Shows the library with multi-selection and creates a ZIP for selected tracks.
+- ZIP files use `ZIP_STORED` (no compression), matching the native iOS reader.
 
 ## Product flow
 
-1. A user sends an audio file to the bot, or searches the public music metadata catalog by artist / track / album.
-2. The bot reads embedded tags where available and offers metadata corrections. It can look up metadata and cover artwork; it never pretends that a catalog result includes a full audio file.
-3. The user adds the audio they own or are authorized to use to their private library.
-4. The user selects tracks, albums, artists, or the whole collection.
-5. The bot creates a ZIP package containing audio, cover art, artist artwork, and MiMusic-compatible JSON metadata.
-6. On iPhone, the user opens the ZIP in MiMusic. Package import is additive and skips already-imported track IDs; it does not replace the existing library.
+1. Send an audio file to the bot.
+2. The bot reads embedded tags and artwork; if the artwork is missing, it tries an iTunes artwork lookup.
+3. Open **Моя библиотека**, select tracks, and tap **Собрать ZIP из выбранного**.
+4. Save the ZIP to the iPhone and open it with MiMusic.
+5. In MiMusic, use **Настройки → Импорт из MiMusic Bot**. The importer adds new tracks and skips duplicate IDs; it never replaces the existing library.
 
 ## Sources and rights
 
-- Audio comes from files uploaded by the user (or another source the user is authorized to use).
-- Metadata lookup and artwork lookup are separate from audio acquisition.
-- Do not scrape streaming services, bypass DRM, or download copyrighted recordings from unauthorized sources.
-- A search result is metadata only unless an actual audio file is attached by the user.
+Audio comes from files uploaded by the user or another source the user is authorized to use. The bot does not scrape streaming services, bypass DRM, or download copyrighted recordings from unauthorized sources. A catalog lookup is metadata/artwork only, not an audio download.
 
-## Planned implementation
+## Run locally or on a server
 
-- Python 3.12 + aiogram 3.
-- SQLite for per-user library metadata in the first self-hosted version.
-- Local/object storage adapter for audio and artwork.
-- Mutagen for embedded tags and duration.
-- MusicBrainz / Cover Art Archive and iTunes Search API as metadata/artwork lookup providers, with attribution and provider-specific rate limits.
-- ZIP output uses the uncompressed ZIP "store" method because the current native iOS ZIP reader supports method 0 only.
-- Telegram bot token and allowed Telegram user IDs are environment secrets; never commit them.
+Requirements: Python 3.12 and a persistent writable data directory.
 
-## Configuration
+1. Create a Telegram bot with `@BotFather`.
+2. Copy `.env.example` to `.env` and set:
+   - `BOT_TOKEN`: token from BotFather.
+   - `ALLOWED_TELEGRAM_USER_IDS`: comma-separated numeric Telegram user IDs. Do not leave this empty.
+   - `DATA_DIR`: persistent storage directory.
+3. Install and start:
 
-The running bot will require:
-- `BOT_TOKEN`
-- `ALLOWED_TELEGRAM_USER_IDS` (comma-separated numeric Telegram user IDs)
-- `DATA_DIR` (persistent storage directory)
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+export BOT_TOKEN="..."
+export ALLOWED_TELEGRAM_USER_IDS="123456789"
+export DATA_DIR="./data"
+python bot.py
+```
 
-The first version is private-by-default: only IDs in the allowlist can use it. Do not deploy with an empty allowlist.
+On Windows PowerShell, use `$env:BOT_TOKEN="..."`, `$env:ALLOWED_TELEGRAM_USER_IDS="123456789"`, and `$env:DATA_DIR="./data"`.
+
+A Dockerfile is included. Mount a persistent volume at `/data` and pass the two required environment variables securely. Never commit `.env`, the bot token, or the `data/` directory.
+
+## Telegram file size
+
+The standard hosted Telegram Bot API currently limits bot downloads to 20 MB. Larger files require a separately hosted local Telegram Bot API server or a different authorized upload path. The bot reports this limit instead of silently failing.
 
 ## Package contract
 
-See [FORMAT.md](FORMAT.md). The contract intentionally matches the native app's current backup folder names and `Track` Codable fields, with a `metadata/package.json` marker that tells MiMusic to merge the package rather than restore a full backup.
+See [FORMAT.md](FORMAT.md). The archive contains:
+- `metadata/package.json` — format marker, version, and creation metadata.
+- `metadata/library.json` — array of native MiMusic `Track` records.
+- `metadata/playlists.json`, `metadata/recent.json`, `metadata/artists.json` — empty initial companion metadata.
+- `Audio/` and optional `Artwork/` files.
 
-## Current status
+Track IDs are stable in the bot database, allowing the app to skip already-imported tracks on subsequent exports.
 
-This directory defines the product and interchange contract. Bot runtime, hosting, and the additive iOS package importer are separate implementation steps; no bot is live yet.
+## Current status and limitations
+
+The bot implementation and additive iOS importer are in the prototype branch. The bot is not deployed yet. It currently uses an in-memory selection set (selection resets if the process restarts), and it does not yet provide a text-based catalog search for adding tracks without an uploaded audio file. Those are follow-up improvements.
+
+No paid services are required for local development. Hosting, persistent storage, and Telegram bot creation still need to be configured before the bot can be used outside a local test.
