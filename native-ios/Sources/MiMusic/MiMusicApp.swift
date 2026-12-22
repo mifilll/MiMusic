@@ -2079,6 +2079,7 @@ private struct SettingsView: View {
     @State private var backupURL: URL?
     @State private var showingBackupImport = false
     @State private var showingBackupExport = false
+    @State private var showingPackageImport = false
 
     var body: some View {
         NavigationStack {
@@ -2103,6 +2104,13 @@ private struct SettingsView: View {
                     Text("Если контейнер недоступен, проверь подпись приложения и расширения: оба должны иметь одну группу group.com.mifilll.mimusic.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                }
+                Section("Импорт из MiMusic Bot") {
+                    Button { showingPackageImport = true } label: {
+                        Label("Добавить музыку из ZIP-пакета", systemImage: "square.and.arrow.down")
+                    }
+                    Text("Импортирует новые треки и обложки, не удаляя и не заменяя существующую медиатеку. Повторно добавленные треки будут пропущены.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Полная резервная копия") {
                     Button {
@@ -2136,6 +2144,12 @@ private struct SettingsView: View {
                 switch result {
                 case .success(let url): library.importBackup(from: url)
                 case .failure(let error): print("ZIP restore picker failed: \(error)")
+                }
+            }
+            .fileImporter(isPresented: $showingPackageImport, allowedContentTypes: [.zip]) { result in
+                switch result {
+                case .success(let url): library.importPackage(from: url)
+                case .failure(let error): print("MiMusic package import failed: \\(error)")
                 }
             }
             .alert("Восстановление библиотеки", isPresented: Binding(
