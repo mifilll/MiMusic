@@ -670,7 +670,7 @@ final class LibraryStore: ObservableObject {
             let hasAccess = url.startAccessingSecurityScopedResource()
             defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }
 
-            let knownIDs = Set(tracks.map(\\.id))
+            let knownIDs = Set(tracks.map(\.id))
             let audioDirectory = self.audioDirectory
             let artworkDirectory = self.artworkDirectory
 
@@ -706,7 +706,7 @@ final class LibraryStore: ObservableObject {
 
                 func safeFileName(_ value: String) -> String? {
                     guard !value.isEmpty, value != ".", value != "..",
-                          !value.contains("/"), !value.contains("\\\\"),
+                          !value.contains("/"), !value.contains("\\"),
                           !value.contains(":"), !value.hasPrefix(".") else { return nil }
                     return value
                 }
@@ -725,7 +725,7 @@ final class LibraryStore: ObservableObject {
                         continue
                     }
                     guard let sourceAudioName = safeFileName(track.fileName),
-                          let audio = entries["Audio/\\(sourceAudioName)"],
+                          let audio = entries["Audio/\(sourceAudioName)"],
                           !audio.isEmpty else {
                         missingAudio += 1
                         continue
@@ -741,13 +741,13 @@ final class LibraryStore: ObservableObject {
                     var artworkName: String?
                     if let sourceArtwork = track.artworkFileName,
                        let safeArtworkName = safeFileName(sourceArtwork),
-                       let data = entries["Artwork/\\(safeArtworkName)"], !data.isEmpty {
+                       let data = entries["Artwork/\(safeArtworkName)"], !data.isEmpty {
                         artwork = data
                         let imageExt = URL(fileURLWithPath: safeArtworkName).pathExtension.lowercased()
-                        artworkName = "\\(track.id.uuidString).\\(["jpg", "jpeg", "png", "heic", "webp"].contains(imageExt) ? imageExt : "jpg")"
+                        artworkName = "\(track.id.uuidString).\(["jpg", "jpeg", "png", "heic", "webp"].contains(imageExt) ? imageExt : "jpg")"
                     }
 
-                    let storedAudioName = "\\(track.id.uuidString)-audio.\\(ext)"
+                    let storedAudioName = "\(track.id.uuidString)-audio.\(ext)"
                     prepared.append((track, audio, artwork, storedAudioName, artworkName))
                     seenIDs.insert(track.id)
                 }
@@ -800,7 +800,7 @@ final class LibraryStore: ObservableObject {
                 tracks.append(contentsOf: result.tracks)
                 save()
             }
-            lastLibraryImportSummary = "Добавлено треков: \\(result.tracks.count). Дубликатов пропущено: \\(result.duplicates). Без аудио пропущено: \\(result.missingAudio). Файлов сохранено: \\(result.importedFiles). Существующая медиатека сохранена."
+            lastLibraryImportSummary = "Добавлено треков: \(result.tracks.count). Дубликатов пропущено: \(result.duplicates). Без аудио пропущено: \(result.missingAudio). Файлов сохранено: \(result.importedFiles). Существующая медиатека сохранена."
         }
     }
 
