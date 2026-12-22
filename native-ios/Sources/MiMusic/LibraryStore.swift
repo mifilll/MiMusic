@@ -680,13 +680,6 @@ final class LibraryStore: ObservableObject {
                     let version: Int
                 }
 
-                struct PackageResult {
-                    let tracks: [Track]
-                    let importedFiles: Int
-                    let duplicates: Int
-                    let missingAudio: Int
-                }
-
                 // Keep ZIP parsing bounded. The archive is read as a whole by the
                 // current lightweight ZIP reader, so reject unexpectedly large files.
                 guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
@@ -701,7 +694,7 @@ final class LibraryStore: ObservableObject {
                       let libraryData = entries["metadata/library.json"],
                       let decodedTracks = try? JSONDecoder().decode([Track].self, from: libraryData),
                       !decodedTracks.isEmpty else {
-                    return nil as PackageResult?
+                    return nil as (tracks: [Track], importedFiles: Int, duplicates: Int, missingAudio: Int)?
                 }
 
                 func safeFileName(_ value: String) -> String? {
@@ -787,8 +780,8 @@ final class LibraryStore: ObservableObject {
                     return nil
                 }
 
-                return PackageResult(tracks: imported, importedFiles: importedFiles,
-                                     duplicates: duplicates, missingAudio: missingAudio)
+                return (tracks: imported, importedFiles: importedFiles,
+                        duplicates: duplicates, missingAudio: missingAudio)
             }.value
 
             guard let result else {
