@@ -5,7 +5,7 @@ A private Telegram companion for building a personal MiMusic collection and expo
 ## Current functionality
 
 - Private bot access restricted by `ALLOWED_TELEGRAM_USER_IDS`.
-- Accepts user-supplied audio files (MP3, M4A, AAC, WAV, AIFF, FLAC, OGG, OPUS).
+- Accepts user-supplied audio files (MP3, M4A, AAC, WAV, AIFF, FLAC).
 - Reads embedded title, artist, album, duration, and cover art where supported by Mutagen.
 - If embedded cover art is absent, optionally searches iTunes for artwork. This lookup supplies metadata/artwork only; it does not download the recording.
 - Maintains a separate SQLite library and media folders for each authorized Telegram user.
