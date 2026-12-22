@@ -425,6 +425,9 @@ async def send_export(message: Message, user_id: int, bot: Bot):
         await message.answer("Не удалось собрать архив: выбранные аудиофайлы не найдены.")
         return
     try:
+        if zip_path.stat().st_size > 49 * 1024 * 1024:
+            await message.answer("Архив получился больше 49 МБ — Telegram не сможет отправить его одним файлом. Уменьши выбор и собери ZIP частями.")
+            return
         from aiogram.types import FSInputFile
         await message.answer_document(
             FSInputFile(zip_path, filename=zip_path.name),
