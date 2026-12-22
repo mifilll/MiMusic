@@ -2152,7 +2152,7 @@ private struct SettingsView: View {
                 case .failure(let error): print("MiMusic package import failed: \\(error)")
                 }
             }
-            .alert("Восстановление библиотеки", isPresented: Binding(
+            .alert("Импорт / восстановление библиотеки", isPresented: Binding(
                 get: { library.lastLibraryImportSummary != nil },
                 set: { if !$0 { library.clearLibraryImportSummary() } }
             )) {
