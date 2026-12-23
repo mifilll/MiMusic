@@ -8,3 +8,6 @@
 .danger-button{flex:none;border:1px solid #654047;background:#2b1d22;color:#f0a8b0;border-radius:9px;padding:8px 10px;font-size:10px;font-weight:700}
 .danger-button:disabled{opacity:.5;cursor:wait}
 .admin-tabs button{font-size:10px;padding-left:5px;padding-right:5px}
+
+.search-result-group-title{margin:12px 0 7px;color:#a89bbd;font-size:10px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase}
+.search-artist-row{margin:0 0 15px}
