@@ -582,7 +582,7 @@ async def main():
             [InlineKeyboardButton(text="Отмена", callback_data=f"library:{page}")],
         ])
         await query.message.edit_text(
-            f"Удалить из библиотеки?\\n{row['artist']} — {row['title']}\\nАудиофайл и обложка тоже будут удалены.",
+            f"Удалить из библиотеки?\n{row['artist']} — {row['title']}\nАудиофайл и обложка тоже будут удалены.",
             reply_markup=keyboard,
         )
         await query.answer()
