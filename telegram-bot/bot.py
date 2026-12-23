@@ -406,7 +406,7 @@ async def handle_audio(message: Message, bot: Bot):
             cover = await lookup_artwork(title, artist)
         artwork_name = None
         if cover:
-            if cover.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+            if cover.startswith(b"\x89PNG\r\n\x1a\n"):
                 artwork_ext = ".png"
             elif cover.startswith(b"RIFF") and cover[8:12] == b"WEBP":
                 artwork_ext = ".webp"
@@ -431,7 +431,7 @@ async def handle_audio(message: Message, bot: Bot):
         duplicate = find_duplicate_track(message.from_user.id, content_hash)
         if duplicate:
             await message.answer(
-                f"Этот аудиофайл уже есть в библиотеке:\\n{duplicate['title']}\\n{duplicate['artist']}",
+                f"Этот аудиофайл уже есть в библиотеке:\n{duplicate['title']}\n{duplicate['artist']}",
                 reply_markup=menu(),
             )
         else:
