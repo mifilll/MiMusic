@@ -218,6 +218,16 @@ def clear_selected(user_id):
         con.execute("DELETE FROM selected_tracks WHERE user_id=?", (user_id,))
 
 
+def clear_selected_ids(user_id, track_ids):
+    # Clear only the snapshot that was exported. Tracks selected while the ZIP
+    # is being uploaded must remain selected for the next export.
+    with db() as con:
+        con.executemany(
+            "DELETE FROM selected_tracks WHERE user_id=? AND track_id=?",
+            ((user_id, track_id) for track_id in track_ids),
+        )
+
+
 def get_tracks(user_id):
     with db() as con:
         return con.execute(
@@ -499,7 +509,7 @@ async def send_export(message: Message, user_id: int, bot: Bot):
             FSInputFile(zip_path, filename=zip_path.name),
             caption=f"ZIP для MiMusic готов. Треков: {count}. Открой архив на iPhone через MiMusic → Настройки → Импорт из MiMusic Bot.",
         )
-        clear_selected(user_id)
+        clear_selected_ids(user_id, selected)
     finally:
         zip_path.unlink(missing_ok=True)
 
