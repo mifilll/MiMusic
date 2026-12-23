@@ -30,5 +30,7 @@ jobs:
         run: python -m pip install -r requirements.txt
       - name: Check Python syntax
         run: python -m compileall -q .
+      - name: Check Mini App JavaScript syntax
+        run: node --check webapp/app.js
       - name: Test ZIP package contract
         run: python -m unittest discover -v
