@@ -155,6 +155,20 @@ class PackageContractTests(unittest.TestCase):
 
         self.assertEqual(bot.get_selected_ids(10001), {later_id})
 
+    def test_search_matches_title_artist_and_album_and_escapes_wildcards(self):
+        track_id, _ = self.add_fixture_track()
+        self.assertEqual([row["id"] for row in bot.search_tracks(10001, "Тестовый артист")], [track_id])
+        self.assertEqual([row["id"] for row in bot.search_tracks(10001, "альбом")], [track_id])
+        self.assertEqual(bot.search_tracks(10001, "%"), [])
+        self.assertEqual(bot.search_tracks(20002, "Тестовый"), [])
+
+    def test_selected_rows_cascade_when_track_is_deleted(self):
+        track_id, _ = self.add_fixture_track()
+        bot.toggle_selected(10001, track_id)
+        with bot.db() as con:
+            con.execute("DELETE FROM tracks WHERE id=?", (track_id,))
+        self.assertEqual(bot.get_selected_ids(10001), set())
+
     def test_same_audio_hash_is_duplicate_only_within_one_user(self):
         track_id, _ = self.add_fixture_track(user_id=10001)
         row = bot.get_track(10001, track_id)
