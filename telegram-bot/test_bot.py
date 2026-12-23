@@ -140,6 +140,21 @@ class PackageContractTests(unittest.TestCase):
         self.assertEqual(bot.get_selected_ids(10001), set())
         self.assertEqual(bot.get_selected_ids(20002), {other_track_id})
 
+    def test_export_clears_only_the_selection_snapshot(self):
+        first_id, _ = self.add_fixture_track(user_id=10001)
+        second_id, _ = self.add_fixture_track(user_id=10001)
+        later_id, _ = self.add_fixture_track(user_id=10001)
+
+        bot.toggle_selected(10001, first_id)
+        bot.toggle_selected(10001, second_id)
+        exported_selection = bot.get_selected_ids(10001)
+
+        # Simulate the user selecting another track while Telegram uploads the ZIP.
+        bot.toggle_selected(10001, later_id)
+        bot.clear_selected_ids(10001, exported_selection)
+
+        self.assertEqual(bot.get_selected_ids(10001), {later_id})
+
     def test_same_audio_hash_is_duplicate_only_within_one_user(self):
         track_id, _ = self.add_fixture_track(user_id=10001)
         row = bot.get_track(10001, track_id)
