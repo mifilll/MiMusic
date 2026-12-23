@@ -496,7 +496,7 @@ async def main():
     from webapp_api import start_webapp
     web_runner = await start_webapp(
         host=os.environ.get("WEBAPP_HOST", "0.0.0.0"),
-        port=int(os.environ.get("WEBAPP_PORT", "8080")),
+        port=int(os.environ.get("PORT", os.environ.get("WEBAPP_PORT", "8080"))),
     )
 
     @dp.message(CommandStart())
