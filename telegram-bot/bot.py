@@ -257,16 +257,15 @@ def search_tracks(user_id, query):
     query = query.strip()
     if not query:
         return []
-    escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    escaped = query.replace("!", "!!").replace("%", "!%").replace("_", "!_")
     pattern = f"%{escaped}%"
     with db() as con:
         return con.execute(
             """SELECT * FROM tracks WHERE user_id=?
-               AND (title LIKE ? ESCAPE '\' OR artist LIKE ? ESCAPE '\\' OR album LIKE ? ESCAPE '\\')
+               AND (title LIKE ? ESCAPE '!' OR artist LIKE ? ESCAPE '!' OR album LIKE ? ESCAPE '!')
                ORDER BY added_at DESC LIMIT 20""",
             (user_id, pattern, pattern, pattern),
         ).fetchall()
-
 
 def menu():
     return InlineKeyboardMarkup(inline_keyboard=[
