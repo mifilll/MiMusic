@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#101014">
+  <title>MiMusic</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="MiMusic"><span class="brand-mark">m</span><span>MiMusic</span></a>
+      <button class="avatar-button" id="profileButton" aria-label="Профиль"><span id="avatarLetter">M</span></button>
+    </header>
+
+    <main>
+      <section class="view active" id="homeView" data-view="home">
+        <div class="hero">
+          <div class="eyebrow"><span class="live-dot"></span> МУЗЫКАЛЬНЫЙ КАТАЛОГ</div>
+          <h1>Твоя музыка.<br><span>Твой выбор.</span></h1>
+          <p>Находи любимые треки и собирай свою коллекцию для MiMusic.</p>
+          <button class="primary-button" data-go="search">Найти музыку <span>↗</span></button>
+          <div class="hero-orb orb-one"></div><div class="hero-orb orb-two"></div>
+        </div>
+        <section class="section-block">
+          <div class="section-heading"><div><div class="eyebrow">СВЕЖЕЕ В КАТАЛОГЕ</div><h2>Недавно добавили</h2></div><button class="text-button" data-go="search">Все треки <span>→</span></button></div>
+          <div class="track-list" id="newTracks"></div>
+        </section>
+        <section class="section-block">
+          <div class="section-heading"><div><div class="eyebrow">ОТКРЫВАЙ НОВОЕ</div><h2>Артисты</h2></div><button class="text-button" data-go="artists">Все <span>→</span></button></div>
+          <div class="artist-row" id="featuredArtists"></div>
+        </section>
+      </section>
+
+      <section class="view" id="artistsView" data-view="artists">
+        <div class="page-heading"><div class="eyebrow">КАТАЛОГ</div><h1>Авторы</h1><p>Исполнители и их музыка в одном месте.</p></div>
+        <div class="search-wrap"><span>⌕</span><input id="artistSearch" type="search" placeholder="Найти артиста"></div>
+        <div class="artist-grid" id="artistGrid"></div>
+        <div class="empty-state hidden" id="artistEmpty">Артисты пока не добавлены.</div>
+      </section>
+
+      <section class="view" id="searchView" data-view="search">
+        <div class="page-heading"><div class="eyebrow">ПОИСК ПО КАТАЛОГУ</div><h1>Найти музыку</h1><p>Треки, альбомы и исполнители.</p></div>
+        <div class="search-wrap large"><span>⌕</span><input id="catalogSearch" type="search" placeholder="Название, артист или альбом"><kbd>⌘ K</kbd></div>
+        <div class="filter-row" id="searchFilters"><button class="filter-chip selected" data-filter="all">Всё</button><button class="filter-chip" data-filter="tracks">Треки</button><button class="filter-chip" data-filter="artists">Артисты</button></div>
+        <div class="section-heading compact"><h2 id="searchCaption">Популярное в каталоге</h2><span class="muted" id="resultCount"></span></div>
+        <div class="track-list" id="searchResults"></div>
+        <div class="empty-state hidden" id="searchEmpty">Ничего не найдено. Попробуй другой запрос.</div>
+      </section>
+
+      <section class="view" id="libraryView" data-view="library">
+        <div class="page-heading"><div class="eyebrow">ТВОЯ ПОДБОРКА</div><h1>Библиотека</h1><p>Выбери композиции — мы соберём их в один ZIP для MiMusic.</p></div>
+        <div class="library-summary"><div><span class="eyebrow">ВЫБРАНО</span><strong id="selectedCount">0</strong><span class="muted">треков</span></div><div class="summary-disc">♫</div></div>
+        <div class="section-heading compact"><h2>Твои треки</h2><button class="text-button" id="clearSelection">Сбросить</button></div>
+        <div class="track-list" id="libraryTracks"></div>
+        <div class="empty-state" id="libraryEmpty"><div class="empty-icon">♫</div><h3>Здесь появится твоя музыка</h3><p>Добавляй треки из каталога с помощью кнопки «+».</p><button class="secondary-button" data-go="search">Перейти к поиску</button></div>
+        <div class="download-dock" id="downloadDock"><div><strong id="dockCount">0 треков</strong><span>ZIP для MiMusic</span></div><button class="primary-button" id="downloadButton">Скачать ZIP <span>↓</span></button></div>
+      </section>
+
+      <section class="view" id="settingsView" data-view="settings">
+        <div class="page-heading"><div class="eyebrow">MI MUSIC</div><h1>Настройки</h1><p>Информация и параметры приложения.</p></div>
+        <div class="settings-card"><div class="settings-icon">♬</div><div><strong>MiMusic Catalog</strong><span>Музыкальная библиотека для iPhone</span></div><span class="version-tag">v1.0</span></div>
+        <div class="settings-group"><div class="eyebrow">ПРИЛОЖЕНИЕ</div><button class="settings-row" id="helpButton"><span>Как импортировать музыку</span><b>→</b></button><button class="settings-row" id="aboutButton"><span>О MiMusic</span><b>→</b></button></div>
+        <div class="settings-group admin-entry hidden" id="adminEntry"><div class="eyebrow">УПРАВЛЕНИЕ</div><button class="settings-row" data-go="admin"><span>Панель администратора</span><b>↗</b></button></div>
+        <p class="settings-footnote">Каталог пополняется редакцией MiMusic. Доступность треков зависит от прав на их распространение.</p>
+      </section>
+
+      <section class="view" id="adminView" data-view="admin">
+        <button class="back-button" data-back="settings">← В настройки</button>
+        <div class="page-heading"><div class="eyebrow">ЗАКРЫТЫЙ РАЗДЕЛ</div><h1>Управление</h1><p>Добавляй артистов и публикуй музыку в общий каталог.</p></div>
+        <div class="admin-tabs"><button class="selected" data-admin-tab="track">Добавить трек</button><button data-admin-tab="artist">Добавить артиста</button><button data-admin-tab="catalog">Каталог</button></div>
+        <form class="admin-form" id="trackForm">
+          <label>Аудиофайл<input type="file" name="audio" accept=".mp3,.m4a,.aac,.wav,.aif,.aiff,.flac,.mp4" required></label>
+          <label>Название трека<input name="title" placeholder="Название композиции" required maxlength="200"></label>
+          <label>Исполнитель<select name="artist_id" id="artistSelect" required><option value="">Выбери артиста</option></select></label>
+          <label>Альбом<input name="album" placeholder="Название альбома"></label>
+          <label>Обложка <span class="optional">необязательно</span><input type="file" name="artwork" accept="image/*"></label>
+          <button class="primary-button full" type="submit">Загрузить и опубликовать <span>↑</span></button>
+        </form>
+        <form class="admin-form hidden" id="artistForm">
+          <label>Имя артиста<input name="name" placeholder="Имя или название группы" required maxlength="160"></label>
+          <label>Описание<textarea name="bio" placeholder="Коротко об исполнителе"></textarea></label>
+          <label>Фото / обложка<input type="file" name="image" accept="image/*"></label>
+          <button class="primary-button full" type="submit">Добавить артиста <span>+</span></button>
+        </form>
+        <div class="admin-catalog hidden" id="adminCatalog">
+          <div class="section-heading compact"><h2>Треки</h2><span class="muted" id="adminTrackCount"></span></div>
+          <div class="admin-manage-list" id="adminTrackList"></div>
+          <div class="section-heading compact"><h2>Артисты</h2><span class="muted" id="adminArtistCount"></span></div>
+          <div class="admin-manage-list" id="adminArtistList"></div>
+        </div>
+        <div class="admin-notice" id="adminNotice">Публикация доступна только владельцу каталога. Удаление трека убирает его из подборок пользователей.</div>
+      </section>
+
+      <section class="view" id="artistDetailView" data-view="artist-detail">
+        <button class="back-button" data-back="artists">← Все авторы</button>
+        <div id="artistDetail"></div>
+      </section>
+    </main>
+
+    <nav class="bottom-nav" id="bottomNav">
+      <button class="nav-item active" data-go="home"><span class="nav-icon">⌂</span><small>Главная</small></button>
+      <button class="nav-item" data-go="artists"><span class="nav-icon">◉</span><small>Авторы</small></button>
+      <button class="nav-item search-nav" data-go="search"><span class="nav-icon">⌕</span><small>Поиск</small></button>
+      <button class="nav-item" data-go="library"><span class="nav-icon">♫</span><small>Библиотека</small><i id="navBadge" class="nav-badge hidden">0</i></button>
+      <button class="nav-item" data-go="settings"><span class="nav-icon">⚙</span><small>Ещё</small></button>
+    </nav>
+  </div>
+  <div class="toast" id="toast" role="status"></div>
+  <script src="./app.js"></script>
+</body>
+</html>
