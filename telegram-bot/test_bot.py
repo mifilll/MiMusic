@@ -5,6 +5,7 @@ import tempfile
 import unittest
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
 from zipfile import ZIP_STORED, ZipFile
 
 # bot.py validates its runtime configuration at import time. These values are
@@ -17,6 +18,23 @@ import bot  # noqa: E402
 
 
 class PackageContractTests(unittest.TestCase):
+    def test_access_is_limited_to_allowlisted_private_chats(self):
+        private_message = SimpleNamespace(
+            from_user=SimpleNamespace(id=10001),
+            chat=SimpleNamespace(type="private"),
+        )
+        group_message = SimpleNamespace(
+            from_user=SimpleNamespace(id=10001),
+            chat=SimpleNamespace(type="group"),
+        )
+        unauthorized_message = SimpleNamespace(
+            from_user=SimpleNamespace(id=99999),
+            chat=SimpleNamespace(type="private"),
+        )
+        self.assertTrue(bot.allowed(private_message))
+        self.assertFalse(bot.allowed(group_message))
+        self.assertFalse(bot.allowed(unauthorized_message))
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="mimusic-package-")
         root = Path(self.temp.name)
