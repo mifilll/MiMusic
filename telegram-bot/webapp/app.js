@@ -2,7 +2,7 @@
   const tg = window.Telegram?.WebApp;
   tg?.ready();
   tg?.expand();
-  const state = { view: "home", filter: "all", query: "", selected: new Set(), tracks: [], artists: [], isAdmin: false, activeArtist: null };
+  const state = { view: "home", filter: "all", query: "", selected: new Set(), tracks: [], artists: [], isAdmin: false, activeArtist: null, selectionBusy: false };
   const $ = (id) => document.getElementById(id);
   const esc = (s = "") => String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
   const placeholderCover = (name = "♫") => `<div class="cover">${esc(name.slice(0,1).toUpperCase() || "♫")}</div>`;
@@ -29,7 +29,7 @@
   };
   const addButton = (track) => {
     const added=state.selected.has(track.id);
-    return `<button class="add-button ${added?"added":""}" data-add="${esc(track.id)}" aria-label="${added?"Убрать":"Добавить"}">${added?"✓":"+"}</button>`;
+    return `<button class="add-button ${added?"added":""}" data-add="${esc(track.id)}" aria-label="${added?"Убрать":"Добавить"}" ${state.selectionBusy?"disabled":""}>${added?"✓":"+"}</button>`;
   };
   const trackRow = (track) => `<div class="track-row">${imageOr(track.artwork_url,track.title)}<div class="track-meta"><strong>${esc(track.title)}</strong><span>${esc(track.artist_name || track.artist || "Неизвестный артист")}${track.album ? " · "+esc(track.album):""}</span></div><span class="track-duration">${duration(track.duration)}</span>${addButton(track)}</div>`;
   const artistTile = (artist) => `<button class="artist-tile" data-artist="${esc(artist.id)}">${imageOr(artist.image_url,artist.name,"artist-photo")}<strong>${esc(artist.name)}</strong></button>`;
@@ -67,10 +67,22 @@
     $("navBadge").classList.toggle("hidden",list.length===0);
   };
   const updateSelection = async (id) => {
+    if(state.selectionBusy) return;
+    const previous = new Set(state.selected);
     if(state.selected.has(id)) state.selected.delete(id); else state.selected.add(id);
+    state.selectionBusy = true;
     renderHome(); renderSearch(); renderLibrary();
-    try { await api("/selection",{method:"POST",body:JSON.stringify({track_ids:[...state.selected]})}); }
-    catch(error) { toast(error.message); }
+    try {
+      const response = await api("/selection",{method:"POST",body:JSON.stringify({track_ids:[...state.selected]})});
+      const data = await response.json();
+      state.selected = new Set(data.selected_ids || []);
+    } catch(error) {
+      state.selected = previous;
+      toast(error.message);
+    } finally {
+      state.selectionBusy = false;
+      renderHome(); renderSearch(); renderLibrary();
+    }
   };
   const loadCatalog = async () => {
     try {
@@ -85,15 +97,21 @@
       renderHome(); renderArtists(); renderSearch(); renderLibrary();
       $("avatarLetter").textContent=(tg?.initDataUnsafe?.user?.first_name || "M").slice(0,1).toUpperCase();
     } catch (error) {
-      // Static preview remains useful before the API/HTTPS host is configured.
-      state.tracks = [
-        {id:"demo-1",title:"Midnight City",artist_name:"M83",album:"Hurry Up, We're Dreaming",duration:244},
-        {id:"demo-2",title:"Instant Crush",artist_name:"Daft Punk",album:"Random Access Memories",duration:337},
-        {id:"demo-3",title:"The Less I Know The Better",artist_name:"Tame Impala",album:"Currents",duration:216}
-      ];
-      state.artists = [{id:"demo-a",name:"M83"},{id:"demo-b",name:"Daft Punk"},{id:"demo-c",name:"Tame Impala"}];
-      renderHome(); renderArtists(); renderSearch(); renderLibrary();
-      console.info("MiMusic API is not connected yet:",error.message);
+      state.tracks = [];
+      state.artists = [];
+      state.selected = new Set();
+      state.isAdmin = false;
+      $("adminEntry").classList.add("hidden");
+      $("newTracks").innerHTML = '<div class="empty-state">Не удалось подключиться к каталогу. Открой приложение через Telegram и попробуй ещё раз.</div>';
+      $("featuredArtists").innerHTML = "";
+      $("artistGrid").innerHTML = "";
+      $("artistEmpty").classList.remove("hidden");
+      $("artistEmpty").textContent = "Каталог временно недоступен.";
+      $("searchResults").innerHTML = "";
+      $("searchEmpty").classList.remove("hidden");
+      $("searchEmpty").textContent = "Не удалось загрузить каталог.";
+      renderLibrary();
+      console.info("MiMusic API is unavailable:",error.message);
     }
   };
   const openArtist = async (id) => {
@@ -114,13 +132,29 @@
   });
   $("catalogSearch").addEventListener("input",e=>{state.query=e.target.value;renderSearch();});
   $("artistSearch").addEventListener("input",e=>renderArtists(e.target.value));
-  $("clearSelection").addEventListener("click",async()=>{state.selected.clear();renderHome();renderSearch();renderLibrary();try{await api("/selection",{method:"POST",body:JSON.stringify({track_ids:[]})});}catch(error){toast(error.message);}});
+  $("clearSelection").addEventListener("click",async()=>{
+    if(state.selectionBusy) return;
+    const previous = new Set(state.selected);
+    state.selected.clear(); state.selectionBusy = true;
+    renderHome(); renderSearch(); renderLibrary();
+    try {
+      const response = await api("/selection",{method:"POST",body:JSON.stringify({track_ids:[]})});
+      const data = await response.json();
+      state.selected = new Set(data.selected_ids || []);
+    } catch(error) {
+      state.selected = previous;
+      toast(error.message);
+    } finally {
+      state.selectionBusy = false;
+      renderHome(); renderSearch(); renderLibrary();
+    }
+  });
   $("downloadButton").addEventListener("click",async()=>{
     if(!state.selected.size)return;
     const button=$("downloadButton");button.disabled=true;button.textContent="Собираем ZIP…";
     try {
       const response=await api("/export",{method:"POST",body:JSON.stringify({track_ids:[...state.selected]})});
-      const blob=await response.blob();const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="MiMusic-Library.zip";document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+      const blob=await response.blob();const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="MiMusic-Library.zip";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
       state.selected.clear();renderLibrary();renderHome();renderSearch();toast("ZIP готов. Импортируй его в MiMusic на iPhone.");
     } catch(error){toast(error.message);}
     finally{button.disabled=false;button.innerHTML='Скачать ZIP <span>↓</span>';}
