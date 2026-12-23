@@ -66,9 +66,11 @@
     $("navBadge").textContent=list.length;
     $("navBadge").classList.toggle("hidden",list.length===0);
   };
-  const updateSelection = (id) => {
+  const updateSelection = async (id) => {
     if(state.selected.has(id)) state.selected.delete(id); else state.selected.add(id);
     renderHome(); renderSearch(); renderLibrary();
+    try { await api("/selection",{method:"POST",body:JSON.stringify({track_ids:[...state.selected]})}); }
+    catch(error) { toast(error.message); }
   };
   const loadCatalog = async () => {
     try {
@@ -79,6 +81,7 @@
       state.isAdmin=!!data.is_admin;
       if(data.selected_ids) state.selected=new Set(data.selected_ids);
       $("adminEntry").classList.toggle("hidden",!state.isAdmin);
+      $("artistSelect").innerHTML='<option value="">Выбери артиста</option>'+state.artists.map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("");
       renderHome(); renderArtists(); renderSearch(); renderLibrary();
       $("avatarLetter").textContent=(tg?.initDataUnsafe?.user?.first_name || "M").slice(0,1).toUpperCase();
     } catch (error) {
@@ -111,7 +114,7 @@
   });
   $("catalogSearch").addEventListener("input",e=>{state.query=e.target.value;renderSearch();});
   $("artistSearch").addEventListener("input",e=>renderArtists(e.target.value));
-  $("clearSelection").addEventListener("click",()=>{state.selected.clear();renderHome();renderSearch();renderLibrary();});
+  $("clearSelection").addEventListener("click",async()=>{state.selected.clear();renderHome();renderSearch();renderLibrary();try{await api("/selection",{method:"POST",body:JSON.stringify({track_ids:[]})});}catch(error){toast(error.message);}});
   $("downloadButton").addEventListener("click",async()=>{
     if(!state.selected.size)return;
     const button=$("downloadButton");button.disabled=true;button.textContent="Собираем ZIP…";
