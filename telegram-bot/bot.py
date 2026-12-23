@@ -15,7 +15,7 @@ from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command, CommandStart
 from aiogram.types import (
     CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup,
-    Message,
+    Message, WebAppInfo,
 )
 from mutagen import File as MutagenFile
 from mutagen.id3 import APIC
@@ -33,6 +33,7 @@ AUDIO_DIR = DATA_DIR / "audio"
 ART_DIR = DATA_DIR / "artwork"
 DB_PATH = DATA_DIR / "library.sqlite3"
 PAGE_SIZE = 8
+WEBAPP_URL = os.environ.get("WEBAPP_URL", "").strip()
 AUDIO_EXTENSIONS = {".mp3", ".m4a", ".aac", ".wav", ".aif", ".aiff", ".flac", ".mp4"}
 
 if not TOKEN:
@@ -492,6 +493,11 @@ async def main():
     init_db()
     bot = Bot(TOKEN)
     dp = Dispatcher()
+    from webapp_api import start_webapp
+    web_runner = await start_webapp(
+        host=os.environ.get("WEBAPP_HOST", "0.0.0.0"),
+        port=int(os.environ.get("WEBAPP_PORT", "8080")),
+    )
 
     @dp.message(CommandStart())
     async def start(message: Message):
