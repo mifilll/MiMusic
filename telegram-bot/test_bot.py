@@ -162,6 +162,22 @@ class PackageContractTests(unittest.TestCase):
         self.assertEqual(bot.search_tracks(10001, "%"), [])
         self.assertEqual(bot.search_tracks(20002, "Тестовый"), [])
 
+    def test_delete_track_removes_only_owned_media_and_selection(self):
+        track_id, _ = self.add_fixture_track(user_id=10001, artwork=True)
+        row = bot.get_track(10001, track_id)
+        audio_path = bot.AUDIO_DIR / row["audio_filename"]
+        artwork_path = bot.ART_DIR / row["artwork_filename"]
+        bot.toggle_selected(10001, track_id)
+
+        deleted = bot.delete_track(10001, track_id)
+
+        self.assertIsNotNone(deleted)
+        self.assertFalse(audio_path.exists())
+        self.assertFalse(artwork_path.exists())
+        self.assertIsNone(bot.get_track(10001, track_id))
+        self.assertEqual(bot.get_selected_ids(10001), set())
+        self.assertIsNone(bot.delete_track(20002, track_id))
+
     def test_selected_rows_cascade_when_track_is_deleted(self):
         track_id, _ = self.add_fixture_track()
         bot.toggle_selected(10001, track_id)
