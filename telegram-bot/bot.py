@@ -267,6 +267,21 @@ def search_tracks(user_id, query):
             (user_id, pattern, pattern, pattern),
         ).fetchall()
 
+
+def delete_track(user_id, track_id):
+    with db() as con:
+        row = con.execute(
+            "SELECT * FROM tracks WHERE user_id=? AND id=?", (user_id, track_id)
+        ).fetchone()
+        if row is None:
+            return None
+        con.execute("DELETE FROM tracks WHERE user_id=? AND id=?", (user_id, track_id))
+    # Resolve only generated basenames inside the bot's managed media directories.
+    (AUDIO_DIR / row["audio_filename"]).unlink(missing_ok=True)
+    if row["artwork_filename"]:
+        (ART_DIR / row["artwork_filename"]).unlink(missing_ok=True)
+    return row
+
 def menu():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="Моя библиотека", callback_data="library:0")],
@@ -280,8 +295,11 @@ def library_keyboard(rows, page, selected):
     start = page * PAGE_SIZE
     for row in rows[start:start + PAGE_SIZE]:
         mark = "☑" if row["id"] in selected else "☐"
-        label = f"{mark} {row['artist']} — {row['title']}"[:60]
-        buttons.append([InlineKeyboardButton(text=label, callback_data=f"toggle:{row['id']}:{page}")])
+        label = f"{mark} {row['artist']} — {row['title']}"[:54]
+        buttons.append([
+            InlineKeyboardButton(text=label, callback_data=f"toggle:{row['id']}:{page}"),
+            InlineKeyboardButton(text="✕", callback_data=f"delete:{row['id']}:{page}"),
+        ])
     navigation = []
     if page > 0:
         navigation.append(InlineKeyboardButton(text="←", callback_data=f"library:{page-1}"))
@@ -548,6 +566,39 @@ async def main():
         toggle_selected(query.from_user.id, track_id)
         await show_library(query, query.from_user.id, int(page))
         await query.answer()
+
+    @dp.callback_query(F.data.startswith("delete:"))
+    async def delete_callback(query: CallbackQuery):
+        if not allowed(query):
+            await query.answer()
+            return
+        _, track_id, page = query.data.split(":")
+        row = get_track(query.from_user.id, track_id)
+        if not row:
+            await query.answer("Трек уже отсутствует", show_alert=True)
+            return
+        keyboard = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="Удалить навсегда", callback_data=f"delete_yes:{track_id}:{page}")],
+            [InlineKeyboardButton(text="Отмена", callback_data=f"library:{page}")],
+        ])
+        await query.message.edit_text(
+            f"Удалить из библиотеки?\\n{row['artist']} — {row['title']}\\nАудиофайл и обложка тоже будут удалены.",
+            reply_markup=keyboard,
+        )
+        await query.answer()
+
+    @dp.callback_query(F.data.startswith("delete_yes:"))
+    async def delete_confirm_callback(query: CallbackQuery):
+        if not allowed(query):
+            await query.answer()
+            return
+        _, track_id, page = query.data.split(":")
+        row = delete_track(query.from_user.id, track_id)
+        if not row:
+            await query.answer("Трек уже отсутствует", show_alert=True)
+            return
+        await show_library(query, query.from_user.id, int(page))
+        await query.answer("Трек удалён")
 
     @dp.callback_query(F.data == "clear")
     async def clear_callback(query: CallbackQuery):
