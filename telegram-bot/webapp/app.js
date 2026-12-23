@@ -45,11 +45,18 @@
   };
   const renderSearch = () => {
     const q=state.query.trim().toLowerCase();
-    let matches=state.tracks.filter(t=>!q || [t.title,t.artist_name,t.artist,t.album].some(v=>(v||"").toLowerCase().includes(q)));
+    const matches=state.tracks.filter(t=>!q || [t.title,t.artist_name,t.artist,t.album].some(v=>(v||"").toLowerCase().includes(q)));
+    const artistMatches=state.artists.filter(a=>!q || a.name.toLowerCase().includes(q));
     if(state.filter==="artists") {
-      const artists=state.artists.filter(a=>!q || a.name.toLowerCase().includes(q));
-      $("searchResults").innerHTML=artists.map(artistTile).join("");
-      $("resultCount").textContent=artists.length+` ${artists.length===1?"артист":"артистов"}`;
+      $("searchResults").innerHTML=artistMatches.map(artistTile).join("");
+      $("resultCount").textContent=artistMatches.length+` ${artistMatches.length===1?"артист":"артистов"}`;
+    } else if(state.filter==="all") {
+      const visibleArtists=q?artistMatches:artistMatches.slice(0,8);
+      const artistBlock=visibleArtists.length?`<div class="search-result-group-title">Артисты</div><div class="artist-row search-artist-row">${visibleArtists.map(artistTile).join("")}</div>`:"";
+      const trackBlock=matches.length?`<div class="search-result-group-title">Треки</div>${matches.map(trackRow).join("")}`:"";
+      $("searchResults").innerHTML=artistBlock+trackBlock;
+      const total=visibleArtists.length+matches.length;
+      $("resultCount").textContent=total+` ${total===1?"результат":"результатов"}`;
     } else {
       $("searchResults").innerHTML=matches.map(trackRow).join("");
       $("resultCount").textContent=matches.length+` ${matches.length===1?"трек":"треков"}`;
