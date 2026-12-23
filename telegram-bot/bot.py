@@ -246,6 +246,18 @@ def get_tracks(user_id):
         ).fetchall()
 
 
+def get_library_stats(user_id):
+    with db() as con:
+        row = con.execute(
+            """SELECT COUNT(*) AS track_count,
+                      COUNT(DISTINCT artist) AS artist_count,
+                      COALESCE(SUM(duration), 0) AS total_duration
+               FROM tracks WHERE user_id=?""",
+            (user_id,),
+        ).fetchone()
+        return row
+
+
 def get_track(user_id, track_id):
     with db() as con:
         return con.execute(
@@ -517,6 +529,22 @@ async def main():
             reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons),
         )
 
+    @dp.message(Command("stats"))
+    async def stats_command(message: Message):
+        if not allowed(message):
+            return
+        stats = get_library_stats(message.from_user.id)
+        total_seconds = int(stats["total_duration"])
+        hours, remainder = divmod(total_seconds, 3600)
+        minutes = remainder // 60
+        await message.answer(
+            f"Твоя библиотека MiMusic:\\n"
+            f"Треков: {stats['track_count']}\\n"
+            f"Исполнителей: {stats['artist_count']}\\n"
+            f"Общая длительность: {hours} ч {minutes} мин",
+            reply_markup=menu(),
+        )
+
     @dp.message(Command("export"))
     async def export_command(message: Message):
         if allowed(message):
@@ -540,7 +568,13 @@ async def main():
             await query.answer()
             return
         await query.message.edit_text(
-            "Пришли MP3, M4A, AAC, WAV, AIFF или FLAC. Я прочитаю теги и обложку, а если обложки нет — попробую найти её в каталоге iTunes. Сам аудиофайл должен быть твоим или разрешённым к использованию. Поиск каталога не скачивает музыку.",
+            "Как пользоваться MiMusic Bot:\\n"
+            "• Отправь MP3, M4A, AAC, WAV, AIFF или FLAC — я добавлю его в личную библиотеку.\\n"
+            "• /library — открыть библиотеку, выбрать треки или удалить ненужные.\\n"
+            "• /search запрос — найти трек по названию, исполнителю или альбому.\\n"
+            "• /stats — посмотреть количество треков, исполнителей и общее время музыки.\\n"
+            "• /export — собрать ZIP из выбранных треков.\\n\\n"
+            "Я читаю встроенные теги и обложки; если обложки нет, могу найти её в iTunes. Это поиск обложки, а не скачивание аудио. Отправляй только музыку, которую имеешь право использовать.",
             reply_markup=menu(),
         )
         await query.answer()
