@@ -458,7 +458,8 @@ def create_app():
     app.router.add_delete("/api/admin/tracks/{track_id}", admin_delete_track)
     app.router.add_delete("/api/admin/artists/{artist_id}", admin_delete_artist)
     app.router.add_get("/media/{kind}/{filename}", serve_media)
-    app.router.add_static("/", WEBAPP_DIR, show_index=True, follow_symlinks=False)
+    app.router.add_get("/", lambda request: web.FileResponse(WEBAPP_DIR / "index.html"))
+    app.router.add_static("/", WEBAPP_DIR, show_index=False, follow_symlinks=False)
     return app
 
 
