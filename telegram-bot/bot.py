@@ -45,8 +45,10 @@ ART_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def db():
-    connection = sqlite3.connect(DB_PATH)
+    connection = sqlite3.connect(DB_PATH, timeout=30)
     connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA foreign_keys=ON")
+    connection.execute("PRAGMA busy_timeout=30000")
     return connection
 
 
@@ -242,6 +244,21 @@ def get_track(user_id, track_id):
         ).fetchone()
 
 
+def search_tracks(user_id, query):
+    query = query.strip()
+    if not query:
+        return []
+    escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    pattern = f"%{escaped}%"
+    with db() as con:
+        return con.execute(
+            """SELECT * FROM tracks WHERE user_id=?
+               AND (title LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\' OR album LIKE ? ESCAPE '\\')
+               ORDER BY added_at DESC LIMIT 20""",
+            (user_id, pattern, pattern, pattern),
+        ).fetchall()
+
+
 def menu():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="Моя библиотека", callback_data="library:0")],
@@ -359,9 +376,15 @@ async def handle_audio(message: Message, bot: Bot):
     audio_name = f"{track_id}{extension}"
     audio_path = AUDIO_DIR / audio_name
     artwork_path = None
+    track_inserted = False
     try:
         telegram_file = await bot.get_file(media.file_id)
         await bot.download_file(telegram_file.file_path, destination=audio_path)
+        actual_size = audio_path.stat().st_size
+        if actual_size == 0:
+            raise ValueError("Telegram returned an empty audio file")
+        if actual_size > 20 * 1024 * 1024:
+            raise ValueError("Downloaded file exceeds the hosted Telegram Bot API limit")
         parsed = MutagenFile(str(audio_path), easy=True)
         tags = parsed.tags if parsed else None
         title = clean_text(tag_value(tags, "title"), Path(original_name).stem)
@@ -383,21 +406,42 @@ async def handle_audio(message: Message, bot: Bot):
             cover = await lookup_artwork(title, artist)
         artwork_name = None
         if cover:
-            artwork_name = f"{track_id}.jpg"
+            if cover.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+                artwork_ext = ".png"
+            elif cover.startswith(b"RIFF") and cover[8:12] == b"WEBP":
+                artwork_ext = ".webp"
+            else:
+                artwork_ext = ".jpg"
+            artwork_name = f"{track_id}{artwork_ext}"
             artwork_path = ART_DIR / artwork_name
             artwork_path.write_bytes(cover)
         add_track(message.from_user.id, (
             track_id, message.from_user.id, title, artist, album, max(0.0, duration),
             str(audio_path), audio_name, artwork_name, datetime.now(timezone.utc).timestamp()
         ), content_hash)
+        track_inserted = True
         await message.answer(
             f"Добавлено в библиотеку MiMusic:\n{title}\n{artist}\nАльбом: {album}",
             reply_markup=menu(),
         )
-    except Exception:
+    except sqlite3.IntegrityError:
         audio_path.unlink(missing_ok=True)
         if artwork_path:
             artwork_path.unlink(missing_ok=True)
+        duplicate = find_duplicate_track(message.from_user.id, content_hash)
+        if duplicate:
+            await message.answer(
+                f"Этот аудиофайл уже есть в библиотеке:\\n{duplicate['title']}\\n{duplicate['artist']}",
+                reply_markup=menu(),
+            )
+        else:
+            log.exception("Database integrity error while importing audio")
+            await message.answer("Не получилось сохранить трек из-за конфликта базы данных. Попробуй ещё раз.")
+    except Exception:
+        if not track_inserted:
+            audio_path.unlink(missing_ok=True)
+            if artwork_path:
+                artwork_path.unlink(missing_ok=True)
         log.exception("Audio import failed")
         await message.answer("Не получилось обработать файл. Попробуй отправить его как аудио или документ.")
 
@@ -420,6 +464,30 @@ async def main():
     async def library_command(message: Message):
         if allowed(message):
             await show_library(message, message.from_user.id)
+
+    @dp.message(Command("search"))
+    async def search_command(message: Message):
+        if not allowed(message):
+            return
+        query_text = (message.text or "").partition(" ")[2].strip()
+        if not query_text:
+            await message.answer("Напиши запрос после команды, например:\\n/search Daft Punk")
+            return
+        matches = search_tracks(message.from_user.id, query_text)
+        if not matches:
+            await message.answer(f"По запросу «{query_text[:80]}» ничего не найдено.")
+            return
+        buttons = []
+        selected = get_selected_ids(message.from_user.id)
+        for row in matches:
+            mark = "☑" if row["id"] in selected else "☐"
+            label = f"{mark} {row['artist']} — {row['title']}"[:60]
+            buttons.append([InlineKeyboardButton(text=label, callback_data=f"toggle:{row['id']}:0")])
+        buttons.append([InlineKeyboardButton(text="Открыть библиотеку", callback_data="library:0")])
+        await message.answer(
+            f"Найдено: {len(matches)} (показаны первые 20). Нажимай на трек, чтобы выбрать его для ZIP.",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons),
+        )
 
     @dp.message(Command("export"))
     async def export_command(message: Message):
