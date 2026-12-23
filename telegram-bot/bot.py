@@ -659,7 +659,10 @@ async def main():
         await query.answer("Готовлю ZIP…")
         await send_export(query.message, query.from_user.id, bot)
 
-    try:\n        await dp.start_polling(bot)\n    finally:\n        await web_runner.cleanup()
+    try:
+        await dp.start_polling(bot)
+    finally:
+        await web_runner.cleanup()
 
 
 async def send_export(message: Message, user_id: int, bot: Bot):
