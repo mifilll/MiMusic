@@ -137,7 +137,6 @@ def fetch_catalog():
     with connect() as con:
         artists = con.execute("""
             SELECT a.* FROM catalog_artists a
-            WHERE EXISTS (SELECT 1 FROM catalog_tracks t WHERE t.artist_id=a.id AND t.published=1)
             ORDER BY a.name COLLATE NOCASE
         """).fetchall()
         tracks = con.execute("""
@@ -171,6 +170,27 @@ async def artist_detail(request):
             WHERE t.artist_id=? AND t.published=1 ORDER BY t.created_at DESC
         """, (artist_id,)).fetchall()
     return web.json_response({"artist": artist_json(artist), "tracks": [track_json(t) for t in rows]})
+
+
+async def save_selection(request):
+    user_id = request["tg_user"]["id"]
+    payload = await request.json()
+    requested = payload.get("track_ids", [])
+    if not isinstance(requested, list) or len(requested) > 500:
+        raise web.HTTPBadRequest(text=json.dumps({"detail": "Некорректный список треков."}), content_type="application/json")
+    ids = list(dict.fromkeys(str(value)[:64] for value in requested))
+    with connect() as con:
+        con.execute("DELETE FROM catalog_selections WHERE telegram_user_id=?", (user_id,))
+        if ids:
+            placeholders = ",".join("?" for _ in ids)
+            valid = [row["id"] for row in con.execute(
+                f"SELECT id FROM catalog_tracks WHERE published=1 AND id IN ({placeholders})", ids
+            ).fetchall()]
+            con.executemany(
+                "INSERT INTO catalog_selections(telegram_user_id,track_id,selected_at) VALUES(?,?,?)",
+                ((user_id, track_id, time.time()) for track_id in valid),
+            )
+    return web.json_response({"selected_ids": ids})
 
 
 async def export_package(request):
@@ -361,6 +381,7 @@ def create_app():
     app.router.add_get("/api/catalog", catalog)
     app.router.add_get("/api/artists/{artist_id}", artist_detail)
     app.router.add_post("/api/export", export_package)
+    app.router.add_post("/api/selection", save_selection)
     app.router.add_post("/api/admin/artists", admin_add_artist)
     app.router.add_post("/api/admin/tracks", admin_add_track)
     app.router.add_get("/media/{kind}/{filename}", serve_media)
