@@ -363,7 +363,7 @@ async def handle_audio(message: Message, bot: Bot):
         if duplicate:
             audio_path.unlink(missing_ok=True)
             await message.answer(
-                f"Этот аудиофайл уже есть в библиотеке:\\n{duplicate['title']}\\n{duplicate['artist']}",
+                f"Этот аудиофайл уже есть в библиотеке:\n{duplicate['title']}\n{duplicate['artist']}",
                 reply_markup=menu(),
             )
             return
