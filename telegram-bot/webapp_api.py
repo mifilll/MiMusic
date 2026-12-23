@@ -378,6 +378,56 @@ async def admin_add_track(request):
     return web.json_response({"id": track_id, "message": "Трек опубликован в каталоге."}, status=201)
 
 
+async def admin_delete_track(request):
+    if not request["is_admin"]:
+        raise web.HTTPForbidden(text=json.dumps({"detail": "Недостаточно прав."}), content_type="application/json")
+    track_id = request.match_info["track_id"]
+    with connect() as con:
+        row = con.execute(
+            "SELECT audio_filename, artwork_filename FROM catalog_tracks WHERE id=?",
+            (track_id,),
+        ).fetchone()
+        if row is None:
+            raise web.HTTPNotFound(text=json.dumps({"detail": "Трек не найден."}), content_type="application/json")
+        con.execute("DELETE FROM catalog_tracks WHERE id=?", (track_id,))
+    for root, filename in ((CATALOG_AUDIO, row["audio_filename"]), (CATALOG_ART, row["artwork_filename"])):
+        if filename:
+            try:
+                (root / filename).unlink(missing_ok=True)
+            except OSError:
+                log.exception("Could not remove catalog media file %s", filename)
+    return web.json_response({"message": "Трек удалён из каталога."})
+
+
+async def admin_delete_artist(request):
+    if not request["is_admin"]:
+        raise web.HTTPForbidden(text=json.dumps({"detail": "Недостаточно прав."}), content_type="application/json")
+    artist_id = request.match_info["artist_id"]
+    with connect() as con:
+        row = con.execute(
+            "SELECT image_filename FROM catalog_artists WHERE id=?",
+            (artist_id,),
+        ).fetchone()
+        if row is None:
+            raise web.HTTPNotFound(text=json.dumps({"detail": "Артист не найден."}), content_type="application/json")
+        track_count = con.execute(
+            "SELECT COUNT(*) FROM catalog_tracks WHERE artist_id=?",
+            (artist_id,),
+        ).fetchone()[0]
+        if track_count:
+            raise web.HTTPConflict(
+                text=json.dumps({"detail": "Сначала удали все треки этого артиста."}),
+                content_type="application/json",
+            )
+        con.execute("DELETE FROM catalog_artists WHERE id=?", (artist_id,))
+    if row["image_filename"]:
+        try:
+            (CATALOG_ART / row["image_filename"]).unlink(missing_ok=True)
+        except OSError:
+            log.exception("Could not remove artist artwork %s", row["image_filename"])
+    return web.json_response({"message": "Артист удалён из каталога."})
+
+
 async def serve_media(request):
     kind = request.match_info["kind"]
     filename = request.match_info["filename"]
@@ -405,6 +455,8 @@ def create_app():
     app.router.add_post("/api/selection", save_selection)
     app.router.add_post("/api/admin/artists", admin_add_artist)
     app.router.add_post("/api/admin/tracks", admin_add_track)
+    app.router.add_delete("/api/admin/tracks/{track_id}", admin_delete_track)
+    app.router.add_delete("/api/admin/artists/{artist_id}", admin_delete_artist)
     app.router.add_get("/media/{kind}/{filename}", serve_media)
     app.router.add_static("/", WEBAPP_DIR, show_index=True, follow_symlinks=False)
     return app
