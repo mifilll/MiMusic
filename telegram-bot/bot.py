@@ -295,11 +295,13 @@ def delete_track(user_id, track_id):
     return row
 
 def menu():
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="Моя библиотека", callback_data="library:0")],
-        [InlineKeyboardButton(text="Собрать ZIP", callback_data="export")],
-        [InlineKeyboardButton(text="Как добавить музыку", callback_data="help")],
-    ])
+    rows = []
+    if WEBAPP_URL:
+        rows.append([InlineKeyboardButton(text="Открыть MiMusic", web_app=WebAppInfo(url=WEBAPP_URL))])
+    else:
+        rows.append([InlineKeyboardButton(text="Каталог скоро появится", callback_data="help")])
+    rows.append([InlineKeyboardButton(text="Справка", callback_data="help")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def library_keyboard(rows, page, selected):
@@ -496,7 +498,7 @@ async def main():
         if not allowed(message):
             return
         await message.answer(
-            "Привет! Это MiMusic Library Bot. Отправляй аудиофайлы, собирай личную библиотеку и экспортируй выбранные треки в ZIP для MiMusic.",
+            "Добро пожаловать в MiMusic! Открой каталог, найди нужные треки и собери ZIP для импорта в приложение.",
             reply_markup=menu(),
         )
 
@@ -651,7 +653,7 @@ async def main():
         await query.answer("Готовлю ZIP…")
         await send_export(query.message, query.from_user.id, bot)
 
-    await dp.start_polling(bot)
+    try:\n        await dp.start_polling(bot)\n    finally:\n        await web_runner.cleanup()
 
 
 async def send_export(message: Message, user_id: int, bot: Bot):
