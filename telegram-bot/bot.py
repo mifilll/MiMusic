@@ -501,7 +501,7 @@ async def main():
 
     @dp.message(CommandStart())
     async def start(message: Message):
-        if not allowed(message):
+        if not message.chat or message.chat.type != "private":
             return
         await message.answer(
             "Добро пожаловать в MiMusic! Открой каталог, найди нужные треки и собери ZIP для импорта в приложение.",
