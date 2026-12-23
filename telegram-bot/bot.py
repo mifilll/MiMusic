@@ -253,7 +253,7 @@ def search_tracks(user_id, query):
     with db() as con:
         return con.execute(
             """SELECT * FROM tracks WHERE user_id=?
-               AND (title LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\' OR album LIKE ? ESCAPE '\\')
+               AND (title LIKE ? ESCAPE '\' OR artist LIKE ? ESCAPE '\\' OR album LIKE ? ESCAPE '\\')
                ORDER BY added_at DESC LIMIT 20""",
             (user_id, pattern, pattern, pattern),
         ).fetchall()
