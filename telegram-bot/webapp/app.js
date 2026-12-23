@@ -18,6 +18,7 @@
     return response;
   };
   const go = (view) => {
+    if(view === "admin" && !state.isAdmin) { toast("Нет доступа к панели управления."); view = "settings"; }
     state.view = view;
     document.querySelectorAll(".view").forEach(el => el.classList.toggle("active", el.dataset.view === view));
     document.querySelectorAll(".nav-item").forEach(el => el.classList.toggle("active", el.dataset.go === view));
@@ -55,6 +56,23 @@
     }
     $("searchCaption").textContent=q?"Результаты поиска":"Популярное в каталоге";
     $("searchEmpty").classList.toggle("hidden", $("searchResults").children.length>0);
+  };
+  const renderAdminCatalog = () => {
+    if(!state.isAdmin) return;
+    $("adminTrackCount").textContent = state.tracks.length;
+    $("adminArtistCount").textContent = state.artists.length;
+    $("adminTrackList").innerHTML = state.tracks.map(track => `
+      <div class="admin-manage-item">
+        ${imageOr(track.artwork_url,track.title)}
+        <div class="track-meta"><strong>${esc(track.title)}</strong><span>${esc(track.artist_name || "Неизвестный артист")}${track.album ? " · "+esc(track.album):""}</span></div>
+        <button class="danger-button" data-delete-track="${esc(track.id)}" aria-label="Удалить трек">Удалить</button>
+      </div>`).join("") || '<div class="empty-state">Треков пока нет.</div>';
+    $("adminArtistList").innerHTML = state.artists.map(artist => `
+      <div class="admin-manage-item">
+        ${imageOr(artist.image_url,artist.name,"artist-photo")}
+        <div class="track-meta"><strong>${esc(artist.name)}</strong><span>${esc(artist.bio || "Исполнитель каталога")}</span></div>
+        <button class="danger-button" data-delete-artist="${esc(artist.id)}" aria-label="Удалить артиста">Удалить</button>
+      </div>`).join("") || '<div class="empty-state">Артистов пока нет.</div>';
   };
   const renderLibrary = () => {
     const list=state.tracks.filter(t=>state.selected.has(t.id));
@@ -94,7 +112,7 @@
       if(data.selected_ids) state.selected=new Set(data.selected_ids);
       $("adminEntry").classList.toggle("hidden",!state.isAdmin);
       $("artistSelect").innerHTML='<option value="">Выбери артиста</option>'+state.artists.map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("");
-      renderHome(); renderArtists(); renderSearch(); renderLibrary();
+      renderHome(); renderArtists(); renderSearch(); renderLibrary(); renderAdminCatalog();
       $("avatarLetter").textContent=(tg?.initDataUnsafe?.user?.first_name || "M").slice(0,1).toUpperCase();
     } catch (error) {
       state.tracks = [];
@@ -128,7 +146,9 @@
     const artist=event.target.closest("[data-artist]"); if(artist){openArtist(artist.dataset.artist);return;}
     const back=event.target.closest("[data-back]"); if(back){go(back.dataset.back);return;}
     const filter=event.target.closest("[data-filter]"); if(filter){state.filter=filter.dataset.filter;document.querySelectorAll(".filter-chip").forEach(b=>b.classList.toggle("selected",b===filter));renderSearch();return;}
-    const adminTab=event.target.closest("[data-admin-tab]"); if(adminTab){document.querySelectorAll("[data-admin-tab]").forEach(b=>b.classList.toggle("selected",b===adminTab));$("trackForm").classList.toggle("hidden",adminTab.dataset.adminTab!=="track");$("artistForm").classList.toggle("hidden",adminTab.dataset.adminTab!=="artist");return;}
+    const adminTab=event.target.closest("[data-admin-tab]"); if(adminTab){document.querySelectorAll("[data-admin-tab]").forEach(b=>b.classList.toggle("selected",b===adminTab));$("trackForm").classList.toggle("hidden",adminTab.dataset.adminTab!=="track");$("artistForm").classList.toggle("hidden",adminTab.dataset.adminTab!=="artist");$("adminCatalog").classList.toggle("hidden",adminTab.dataset.adminTab!=="catalog");if(adminTab.dataset.adminTab==="catalog")renderAdminCatalog();return;}
+    const deleteTrack=event.target.closest("[data-delete-track]"); if(deleteTrack){const id=deleteTrack.dataset.deleteTrack;if(!confirm("Удалить этот трек из общего каталога? Он также исчезнет из подборок пользователей."))return;deleteTrack.disabled=true;api(`/admin/tracks/${encodeURIComponent(id)}`,{method:"DELETE"}).then(async response=>{const data=await response.json();toast(data.message||"Трек удалён");await loadCatalog();}).catch(error=>toast(error.message));return;}
+    const deleteArtist=event.target.closest("[data-delete-artist]"); if(deleteArtist){const id=deleteArtist.dataset.deleteArtist;if(!confirm("Удалить артиста? Это возможно, только если у него нет треков."))return;deleteArtist.disabled=true;api(`/admin/artists/${encodeURIComponent(id)}`,{method:"DELETE"}).then(async response=>{const data=await response.json();toast(data.message||"Артист удалён");await loadCatalog();}).catch(error=>toast(error.message));return;}
   });
   $("catalogSearch").addEventListener("input",e=>{state.query=e.target.value;renderSearch();});
   $("artistSearch").addEventListener("input",e=>renderArtists(e.target.value));
