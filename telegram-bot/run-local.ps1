@@ -23,7 +23,12 @@ $env:DATA_DIR = Join-Path $PSScriptRoot "data"
 $python = Join-Path $PSScriptRoot ".venv\Scripts\python.exe"
 if (-not (Test-Path $python)) {
     Write-Host "Creating Python virtual environment..."
-    py -3.12 -m venv (Join-Path $PSScriptRoot ".venv")
+    if (Get-Command pymanager -ErrorAction SilentlyContinue) {
+        pymanager exec -V:3.12 -m venv (Join-Path $PSScriptRoot ".venv")
+    }
+    else {
+        py -3.12 -m venv (Join-Path $PSScriptRoot ".venv")
+    }
     if ($LASTEXITCODE -ne 0) { throw "Could not create the environment. Install Python 3.12 first." }
 }
 
