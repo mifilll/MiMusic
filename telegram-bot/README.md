@@ -10,6 +10,7 @@ A private Telegram companion for building a personal MiMusic collection and expo
 - If embedded cover art is absent, optionally searches iTunes for artwork. This lookup supplies metadata/artwork only; it does not download the recording.
 - Maintains a separate SQLite library and media folders for each authorized Telegram user.
 - Shows the library with multi-selection persisted in SQLite, so selection survives bot restarts.
+- Searches your own library by track title, artist, or album with `/search <query>`.
 - Detects repeat uploads by SHA-256 per user and avoids adding the same audio file twice; different users can independently store the same file.
 - ZIP files use `ZIP_STORED` (no compression), matching the native iOS reader.
 
@@ -17,7 +18,7 @@ A private Telegram companion for building a personal MiMusic collection and expo
 
 1. Send an audio file to the bot.
 2. The bot reads embedded tags and artwork; if the artwork is missing, it tries an iTunes artwork lookup.
-3. Open **Моя библиотека**, select tracks, and tap **Собрать ZIP из выбранного**.
+3. Open **Моя библиотека** or search your collection with `/search <artist or title>`, select tracks, and tap **Собрать ZIP из выбранного**.
 4. Save the ZIP to the iPhone and open it with MiMusic.
 5. In MiMusic, use **Настройки → Импорт из MiMusic Bot**. The importer adds new tracks and skips duplicate IDs; it never replaces the existing library.
 
@@ -66,6 +67,6 @@ Track IDs are stable in the bot database, allowing the app to skip already-impor
 
 ## Current status and limitations
 
-The bot implementation and additive iOS importer are in the prototype branch. The bot is not deployed yet. Selection is persisted in SQLite, and repeated uploads of identical audio bytes are detected per user. It does not yet provide a text-based catalog search for adding tracks without an uploaded audio file.
+The bot implementation and additive iOS importer are in the prototype branch. The bot is not deployed yet. Selection is persisted in SQLite, repeated uploads of identical audio bytes are detected per user, and `/search` filters the personal library by title, artist, or album. Upload handling now verifies the actual downloaded file size, cleans up failed/oversized imports, and handles concurrent duplicate uploads safely. It does not yet provide a text-based catalog search for adding tracks without an uploaded audio file.
 
 No paid services are required for local development. Hosting, persistent storage, and Telegram bot creation still need to be configured before the bot can be used outside a local test.
