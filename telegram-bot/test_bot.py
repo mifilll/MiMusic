@@ -155,6 +155,16 @@ class PackageContractTests(unittest.TestCase):
 
         self.assertEqual(bot.get_selected_ids(10001), {later_id})
 
+    def test_library_stats_are_scoped_to_user(self):
+        self.add_fixture_track(user_id=10001)
+        self.add_fixture_track(user_id=10001)
+        self.add_fixture_track(user_id=20002)
+        own = bot.get_library_stats(10001)
+        other = bot.get_library_stats(20002)
+        self.assertEqual(own["track_count"], 2)
+        self.assertEqual(own["artist_count"], 1)
+        self.assertEqual(other["track_count"], 1)
+
     def test_search_matches_title_artist_and_album_and_escapes_wildcards(self):
         track_id, _ = self.add_fixture_track()
         self.assertEqual([row["id"] for row in bot.search_tracks(10001, "Тестовый артист")], [track_id])
