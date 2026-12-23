@@ -9,7 +9,8 @@ A private Telegram companion for building a personal MiMusic collection and expo
 - Reads embedded title, artist, album, duration, and cover art where supported by Mutagen.
 - If embedded cover art is absent, optionally searches iTunes for artwork. This lookup supplies metadata/artwork only; it does not download the recording.
 - Maintains a separate SQLite library and media folders for each authorized Telegram user.
-- Shows the library with multi-selection and creates a ZIP for selected tracks.
+- Shows the library with multi-selection persisted in SQLite, so selection survives bot restarts.
+- Detects repeat uploads by SHA-256 per user and avoids adding the same audio file twice; different users can independently store the same file.
 - ZIP files use `ZIP_STORED` (no compression), matching the native iOS reader.
 
 ## Product flow
@@ -65,6 +66,6 @@ Track IDs are stable in the bot database, allowing the app to skip already-impor
 
 ## Current status and limitations
 
-The bot implementation and additive iOS importer are in the prototype branch. The bot is not deployed yet. It currently uses an in-memory selection set (selection resets if the process restarts), and it does not yet provide a text-based catalog search for adding tracks without an uploaded audio file. Those are follow-up improvements.
+The bot implementation and additive iOS importer are in the prototype branch. The bot is not deployed yet. Selection is persisted in SQLite, and repeated uploads of identical audio bytes are detected per user. It does not yet provide a text-based catalog search for adding tracks without an uploaded audio file.
 
 No paid services are required for local development. Hosting, persistent storage, and Telegram bot creation still need to be configured before the bot can be used outside a local test.
