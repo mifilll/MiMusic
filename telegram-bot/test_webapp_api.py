@@ -44,6 +44,14 @@ class TelegramInitDataTests(unittest.TestCase):
         self.assertEqual(user["id"], 99999)
         self.assertNotIn(user["id"], webapp_api.ADMIN_IDS)
 
+    def test_future_auth_date_is_rejected(self):
+        future = int(time.time()) + 600
+        self.assertIsNone(webapp_api.validate_init_data(signed_init_data(auth_date=future)))
+
+    def test_duplicate_init_data_fields_are_rejected(self):
+        data = signed_init_data()
+        self.assertIsNone(webapp_api.validate_init_data(data + "&auth_date=" + str(int(time.time()))))
+
 
 if __name__ == "__main__":
     unittest.main()
