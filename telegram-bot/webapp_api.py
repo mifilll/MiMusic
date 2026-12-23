@@ -375,9 +375,14 @@ async def serve_media(request):
     return web.FileResponse(path, headers={"Content-Type": content_type, "Cache-Control": "public, max-age=86400"})
 
 
+async def health(request):
+    return web.json_response({"status": "ok"})
+
+
 def create_app():
     init_catalog_db()
     app = web.Application(middlewares=[auth_middleware], client_max_size=MAX_AUDIO_BYTES + MAX_IMAGE_BYTES + 1024 * 1024)
+    app.router.add_get("/healthz", health)
     app.router.add_get("/api/catalog", catalog)
     app.router.add_get("/api/artists/{artist_id}", artist_detail)
     app.router.add_post("/api/export", export_package)
