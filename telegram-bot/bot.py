@@ -70,7 +70,11 @@ def init_db():
 
 def allowed(message_or_callback) -> bool:
     user = message_or_callback.from_user
-    return bool(user and user.id in ALLOWED_IDS)
+    chat = getattr(message_or_callback, "chat", None)
+    if chat is None:
+        chat = getattr(getattr(message_or_callback, "message", None), "chat", None)
+    # A personal music library must never be exposed in group chats.
+    return bool(user and user.id in ALLOWED_IDS and chat and chat.type == "private")
 
 
 def clean_text(value, fallback):
@@ -288,6 +292,7 @@ async def handle_audio(message: Message, bot: Bot):
     track_id = str(uuid.uuid4())
     audio_name = f"{track_id}{extension}"
     audio_path = AUDIO_DIR / audio_name
+    artwork_path = None
     try:
         telegram_file = await bot.get_file(media.file_id)
         await bot.download_file(telegram_file.file_path, destination=audio_path)
@@ -304,7 +309,8 @@ async def handle_audio(message: Message, bot: Bot):
         artwork_name = None
         if cover:
             artwork_name = f"{track_id}.jpg"
-            (ART_DIR / artwork_name).write_bytes(cover)
+            artwork_path = ART_DIR / artwork_name
+            artwork_path.write_bytes(cover)
         add_track(message.from_user.id, (
             track_id, message.from_user.id, title, artist, album, max(0.0, duration),
             str(audio_path), audio_name, artwork_name, datetime.now(timezone.utc).timestamp()
@@ -315,6 +321,8 @@ async def handle_audio(message: Message, bot: Bot):
         )
     except Exception:
         audio_path.unlink(missing_ok=True)
+        if artwork_path:
+            artwork_path.unlink(missing_ok=True)
         log.exception("Audio import failed")
         await message.answer("Не получилось обработать файл. Попробуй отправить его как аудио или документ.")
 
