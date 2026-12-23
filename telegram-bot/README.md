@@ -1,8 +1,8 @@
-# MiMusic Library Bot
+# MiMusic Catalog Bot
 
-A private Telegram companion for building a personal MiMusic collection and exporting selected tracks as an iOS-importable ZIP package.
+A Telegram Mini App for browsing a shared music catalog, selecting tracks, and exporting an iOS-importable ZIP package. Catalog management is restricted to the configured administrator Telegram IDs.
 
-## Current functionality
+## Product direction\n\n- Public-facing catalog UI with five sections: Home, Artists, Search, Library, and Settings.\n- A private administrator area for adding artists and publishing audio tracks with artwork.\n- Per-user catalog selection stored separately from the shared catalog.\n- ZIP export preserves the native MiMusic package contract and uses uncompressed ZIP entries (`ZIP_STORED`).\n- Telegram Mini App authentication is verified server-side using Telegram `initData` and the bot token; the admin role is checked on the server against `ALLOWED_TELEGRAM_USER_IDS`.\n\n## Current functionality
 
 - Private bot access restricted by `ALLOWED_TELEGRAM_USER_IDS`.
 - Accepts user-supplied audio files (MP3, M4A, AAC, WAV, AIFF, FLAC).
@@ -36,7 +36,7 @@ Requirements: Python 3.12 and a persistent writable data directory.
 2. Copy `.env.example` to `.env` and set:
    - `BOT_TOKEN`: token from BotFather.
    - `ALLOWED_TELEGRAM_USER_IDS`: comma-separated numeric Telegram user IDs. Do not leave this empty.
-   - `DATA_DIR`: persistent storage directory.
+   - `DATA_DIR`: persistent storage directory.\n   - `WEBAPP_URL`: public HTTPS URL serving the Mini App (required for the Telegram launch button).\n   - `WEBAPP_HOST` / `WEBAPP_PORT`: web server bind address; defaults to `0.0.0.0:8080`.
 3. Install and start:
 
 ```bash
@@ -51,7 +51,7 @@ python bot.py
 
 On Windows, the included `run-local.ps1` asks for the token and Telegram user ID, creates `.venv`, installs dependencies, and starts the bot. The token is entered as a secure prompt and is not written to `.env` or another file. Run it from PowerShell with `powershell -ExecutionPolicy Bypass -File .\\run-local.ps1`. Alternatively, set `$env:BOT_TOKEN`, `$env:ALLOWED_TELEGRAM_USER_IDS`, and `$env:DATA_DIR` manually.
 
-A Dockerfile is included. Mount a persistent volume at `/data` and pass the two required environment variables securely. Never commit `.env`, the bot token, or the `data/` directory.
+A Dockerfile is included. It serves the Mini App and API on port `8080`. Mount a persistent volume at `/data` and pass the bot token, administrator ID allowlist, and public `WEBAPP_URL` securely. Put the service behind HTTPS (for example, a reverse proxy or managed app host) before registering the Mini App URL with Telegram. Never commit `.env`, the bot token, or the `data/` directory.
 
 ## Telegram file size
 
@@ -69,6 +69,6 @@ Track IDs are stable in the bot database, allowing the app to skip already-impor
 
 ## Current status and limitations
 
-The bot implementation and additive iOS importer are in the prototype branch. The bot is not deployed yet. Selection is persisted in SQLite, repeated uploads of identical audio bytes are detected per user, and `/search` filters the personal library by title, artist, or album. Tracks can be deleted with a confirmation step, and `/stats` reports track/artist counts and total duration. Upload handling now verifies the actual downloaded file size, cleans up failed/oversized imports, and handles concurrent duplicate uploads safely. It does not yet provide a text-based catalog search for adding tracks without an uploaded audio file.
+The Mini App UI and catalog API are implemented in the prototype branch, but the service still needs a public HTTPS deployment and end-to-end testing in Telegram. The administrator can add artists and publish tracks; users can browse the shared catalog, keep a private selection, and export an iOS-importable ZIP. Catalog audio is uploaded directly to the service, not fetched from streaming platforms. The legacy private-library bot commands remain available during this transition and can be removed after the public catalog flow is validated.
 
 No paid services are required for local development. Hosting, persistent storage, and Telegram bot creation still need to be configured before the bot can be used outside a local test.
