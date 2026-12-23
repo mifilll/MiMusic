@@ -89,10 +89,14 @@ def validate_init_data(init_data: str):
     if not init_data or not TOKEN:
         return None
     try:
-        pairs = dict(parse_qsl(init_data, keep_blank_values=True, strict_parsing=True))
+        parsed_pairs = parse_qsl(init_data, keep_blank_values=True, strict_parsing=True)
+        if len({key for key, _ in parsed_pairs}) != len(parsed_pairs):
+            return None
+        pairs = dict(parsed_pairs)
         received_hash = pairs.pop("hash", "")
         auth_date = int(pairs.get("auth_date", "0"))
-        if not received_hash or auth_date <= 0 or abs(time.time() - auth_date) > 86400:
+        now = time.time()
+        if not received_hash or auth_date <= 0 or now - auth_date > 86400 or auth_date - now > 300:
             return None
         data_check_string = "\n".join(f"{key}={value}" for key, value in sorted(pairs.items()))
         secret_key = hmac.new(b"WebAppData", TOKEN.encode(), hashlib.sha256).digest()
@@ -190,7 +194,7 @@ async def save_selection(request):
                 "INSERT INTO catalog_selections(telegram_user_id,track_id,selected_at) VALUES(?,?,?)",
                 ((user_id, track_id, time.time()) for track_id in valid),
             )
-    return web.json_response({"selected_ids": ids})
+    return web.json_response({"selected_ids": valid if ids else []})
 
 
 async def export_package(request):
@@ -207,8 +211,22 @@ async def export_package(request):
             JOIN catalog_artists a ON a.id=t.artist_id
             WHERE t.published=1 AND t.id IN ({placeholders})
         """, ids).fetchall()
-    if not rows:
-        raise web.HTTPBadRequest(text=json.dumps({"detail": "Выбранные треки больше недоступны."}), content_type="application/json")
+    if len(rows) != len(ids):
+        raise web.HTTPBadRequest(text=json.dumps({"detail": "Часть выбранных треков больше недоступна. Обнови каталог и попробуй снова."}), content_type="application/json")
+    missing_files = [
+        row["audio_filename"] for row in rows
+        if not (CATALOG_AUDIO / row["audio_filename"]).is_file()
+    ]
+    if missing_files:
+        raise web.HTTPBadRequest(text=json.dumps({"detail": "Один или несколько аудиофайлов временно недоступны."}), content_type="application/json")
+    estimated_size = sum((CATALOG_AUDIO / row["audio_filename"]).stat().st_size for row in rows)
+    estimated_size += sum(
+        (CATALOG_ART / row["artwork_filename"]).stat().st_size
+        for row in rows
+        if row["artwork_filename"] and (CATALOG_ART / row["artwork_filename"]).is_file()
+    )
+    if estimated_size > MAX_EXPORT_BYTES:
+        raise web.HTTPRequestEntityTooLarge(max_size=MAX_EXPORT_BYTES, actual_size=estimated_size)
     memory = io.BytesIO()
     tracks_json = []
     with ZipFile(memory, "w", compression=ZIP_STORED) as archive:
@@ -219,8 +237,6 @@ async def export_package(request):
         }, ensure_ascii=False))
         for row in rows:
             audio_path = CATALOG_AUDIO / row["audio_filename"]
-            if not audio_path.is_file():
-                continue
             archive.write(audio_path, f"Audio/{row['audio_filename']}")
             artwork_name = row["artwork_filename"]
             if artwork_name and (CATALOG_ART / artwork_name).is_file():
