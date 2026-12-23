@@ -69,7 +69,7 @@
 
       <section class="view" id="adminView" data-view="admin">
         <div class="page-heading"><div class="eyebrow">ЗАКРЫТЫЙ РАЗДЕЛ</div><h1>Управление</h1><p>Добавляй артистов и публикуй музыку в общий каталог.</p></div>
-        <div class="admin-tabs"><button class="selected" data-admin-tab="track">Добавить трек</button><button data-admin-tab="artist">Добавить артиста</button></div>
+        <div class="admin-tabs"><button class="selected" data-admin-tab="track">Добавить трек</button><button data-admin-tab="artist">Добавить артиста</button><button data-admin-tab="catalog">Каталог</button></div>
         <form class="admin-form" id="trackForm">
           <label>Аудиофайл<input type="file" name="audio" accept=".mp3,.m4a,.aac,.wav,.aif,.aiff,.flac,.mp4" required></label>
           <label>Название трека<input name="title" placeholder="Название композиции" required maxlength="200"></label>
@@ -84,7 +84,13 @@
           <label>Фото / обложка<input type="file" name="image" accept="image/*"></label>
           <button class="primary-button full" type="submit">Добавить артиста <span>+</span></button>
         </form>
-        <div class="admin-notice" id="adminNotice">Публикация доступна только владельцу каталога.</div>
+        <div class="admin-catalog hidden" id="adminCatalog">
+          <div class="section-heading compact"><h2>Треки</h2><span class="muted" id="adminTrackCount"></span></div>
+          <div class="admin-manage-list" id="adminTrackList"></div>
+          <div class="section-heading compact"><h2>Артисты</h2><span class="muted" id="adminArtistCount"></span></div>
+          <div class="admin-manage-list" id="adminArtistList"></div>
+        </div>
+        <div class="admin-notice" id="adminNotice">Публикация доступна только владельцу каталога. Удаление трека убирает его из подборок пользователей.</div>
       </section>
 
       <section class="view" id="artistDetailView" data-view="artist-detail">
