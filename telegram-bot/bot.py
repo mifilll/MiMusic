@@ -5,6 +5,7 @@ import logging
 import os
 import sqlite3
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from zipfile import ZIP_STORED, ZipFile
@@ -44,12 +45,20 @@ AUDIO_DIR.mkdir(parents=True, exist_ok=True)
 ART_DIR.mkdir(parents=True, exist_ok=True)
 
 
+@contextmanager
 def db():
     connection = sqlite3.connect(DB_PATH, timeout=30)
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA foreign_keys=ON")
     connection.execute("PRAGMA busy_timeout=30000")
-    return connection
+    try:
+        yield connection
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
 
 
 def init_db():
@@ -386,6 +395,8 @@ async def handle_audio(message: Message, bot: Bot):
         if actual_size > 20 * 1024 * 1024:
             raise ValueError("Downloaded file exceeds the hosted Telegram Bot API limit")
         parsed = MutagenFile(str(audio_path), easy=True)
+        if parsed is None or not getattr(parsed, "info", None):
+            raise ValueError("Uploaded file is not a supported/decodable audio file")
         tags = parsed.tags if parsed else None
         title = clean_text(tag_value(tags, "title"), Path(original_name).stem)
         artist = clean_text(tag_value(tags, "artist", "albumartist"), "Unknown Artist")
