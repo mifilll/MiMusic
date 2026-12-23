@@ -119,6 +119,42 @@ class PackageContractTests(unittest.TestCase):
         self.assertIsNone(archive_path)
         self.assertEqual(count, 0)
 
+    def test_selection_persists_in_database_and_is_user_scoped(self):
+        track_id, _ = self.add_fixture_track(user_id=10001)
+        other_track_id, _ = self.add_fixture_track(user_id=20002)
+
+        self.assertTrue(bot.toggle_selected(10001, track_id))
+        self.assertEqual(bot.get_selected_ids(10001), {track_id})
+        self.assertEqual(bot.get_selected_ids(20002), set())
+
+        # A fresh SQLite connection sees the same persisted selection.
+        with bot.db() as con:
+            persisted = con.execute(
+                "SELECT track_id FROM selected_tracks WHERE user_id=?", (10001,)
+            ).fetchall()
+        self.assertEqual({row["track_id"] for row in persisted}, {track_id})
+
+        self.assertTrue(bot.toggle_selected(20002, other_track_id))
+        self.assertEqual(bot.get_selected_ids(20002), {other_track_id})
+        bot.clear_selected(10001)
+        self.assertEqual(bot.get_selected_ids(10001), set())
+        self.assertEqual(bot.get_selected_ids(20002), {other_track_id})
+
+    def test_same_audio_hash_is_duplicate_only_within_one_user(self):
+        track_id, _ = self.add_fixture_track(user_id=10001)
+        row = bot.get_track(10001, track_id)
+        digest = "a" * 64
+        with bot.db() as con:
+            con.execute("UPDATE tracks SET content_hash=? WHERE id=?", (digest, track_id))
+
+        self.assertEqual(bot.find_duplicate_track(10001, digest)["id"], track_id)
+        self.assertIsNone(bot.find_duplicate_track(20002, digest))
+
+        other_track_id, _ = self.add_fixture_track(user_id=20002)
+        with bot.db() as con:
+            con.execute("UPDATE tracks SET content_hash=? WHERE id=?", (digest, other_track_id))
+        self.assertEqual(bot.find_duplicate_track(20002, digest)["id"], other_track_id)
+
 
 if __name__ == "__main__":
     unittest.main()
