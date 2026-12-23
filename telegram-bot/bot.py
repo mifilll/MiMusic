@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import json
 import logging
 import os
@@ -65,7 +66,23 @@ def init_db():
                 added_at REAL NOT NULL
             )
         """)
-        con.execute("CREATE INDEX IF NOT EXISTS idx_tracks_user ON tracks(user_id, added_at DESC)")
+        columns = {row["name"] for row in con.execute("PRAGMA table_info(tracks)").fetchall()}
+        if "content_hash" not in columns:
+            con.execute("ALTER TABLE tracks ADD COLUMN content_hash TEXT")
+        con.execute("""
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_tracks_user_content_hash
+            ON tracks(user_id, content_hash) WHERE content_hash IS NOT NULL
+        """)
+        con.execute("""
+            CREATE TABLE IF NOT EXISTS selected_tracks (
+                user_id INTEGER NOT NULL,
+                track_id TEXT NOT NULL,
+                selected_at REAL NOT NULL,
+                PRIMARY KEY (user_id, track_id),
+                FOREIGN KEY (track_id) REFERENCES tracks(id) ON DELETE CASCADE
+            )
+        """)
+        con.execute("CREATE INDEX IF NOT EXISTS idx_selected_user ON selected_tracks(user_id)")
 
 
 def allowed(message_or_callback) -> bool:
@@ -149,13 +166,56 @@ async def lookup_artwork(title: str, artist: str):
     return None
 
 
-def add_track(user_id, track):
+def add_track(user_id, track, content_hash=None):
     with db() as con:
         con.execute("""
             INSERT INTO tracks
-            (id,user_id,title,artist,album,duration,audio_path,audio_filename,artwork_filename,added_at)
-            VALUES (?,?,?,?,?,?,?,?,?,?)
-        """, track)
+            (id,user_id,title,artist,album,duration,audio_path,audio_filename,artwork_filename,added_at,content_hash)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?)
+        """, (*track, content_hash))
+
+
+def find_duplicate_track(user_id, content_hash):
+    with db() as con:
+        return con.execute(
+            "SELECT * FROM tracks WHERE user_id=? AND content_hash=? LIMIT 1",
+            (user_id, content_hash),
+        ).fetchone()
+
+
+def get_selected_ids(user_id):
+    with db() as con:
+        rows = con.execute(
+            """SELECT s.track_id FROM selected_tracks s
+               JOIN tracks t ON t.id=s.track_id AND t.user_id=s.user_id
+               WHERE s.user_id=?""",
+            (user_id,),
+        ).fetchall()
+        return {row["track_id"] for row in rows}
+
+
+def toggle_selected(user_id, track_id):
+    with db() as con:
+        exists = con.execute(
+            "SELECT 1 FROM selected_tracks WHERE user_id=? AND track_id=?",
+            (user_id, track_id),
+        ).fetchone()
+        if exists:
+            con.execute(
+                "DELETE FROM selected_tracks WHERE user_id=? AND track_id=?",
+                (user_id, track_id),
+            )
+            return False
+        con.execute(
+            "INSERT INTO selected_tracks(user_id,track_id,selected_at) VALUES(?,?,?)",
+            (user_id, track_id, datetime.now(timezone.utc).timestamp()),
+        )
+        return True
+
+
+def clear_selected(user_id):
+    with db() as con:
+        con.execute("DELETE FROM selected_tracks WHERE user_id=?", (user_id,))
 
 
 def get_tracks(user_id):
@@ -200,13 +260,9 @@ def library_keyboard(rows, page, selected):
     return InlineKeyboardMarkup(inline_keyboard=buttons)
 
 
-# Selection state is intentionally ephemeral. If the bot restarts, the user can reselect.
-selected_by_user = {}
-
-
 async def show_library(target, user_id, page=0):
     rows = get_tracks(user_id)
-    selected = selected_by_user.setdefault(user_id, set())
+    selected = get_selected_ids(user_id)
     if not rows:
         text = "Библиотека пока пуста. Просто отправь мне аудиофайл."
         keyboard = menu()
@@ -302,6 +358,15 @@ async def handle_audio(message: Message, bot: Bot):
         artist = clean_text(tag_value(tags, "artist", "albumartist"), "Unknown Artist")
         album = clean_text(tag_value(tags, "album"), "Unknown Album")
         duration = float(parsed.info.length) if parsed and getattr(parsed, "info", None) else 0.0
+        content_hash = hashlib.sha256(audio_path.read_bytes()).hexdigest()
+        duplicate = find_duplicate_track(message.from_user.id, content_hash)
+        if duplicate:
+            audio_path.unlink(missing_ok=True)
+            await message.answer(
+                f"Этот аудиофайл уже есть в библиотеке:\\n{duplicate['title']}\\n{duplicate['artist']}",
+                reply_markup=menu(),
+            )
+            return
         raw_media = MutagenFile(str(audio_path))
         cover = extract_cover(raw_media) if raw_media else None
         if not cover:
@@ -314,7 +379,7 @@ async def handle_audio(message: Message, bot: Bot):
         add_track(message.from_user.id, (
             track_id, message.from_user.id, title, artist, album, max(0.0, duration),
             str(audio_path), audio_name, artwork_name, datetime.now(timezone.utc).timestamp()
-        ))
+        ), content_hash)
         await message.answer(
             f"Добавлено в библиотеку MiMusic:\n{title}\n{artist}\nАльбом: {album}",
             reply_markup=menu(),
@@ -392,11 +457,7 @@ async def main():
         if not get_track(query.from_user.id, track_id):
             await query.answer("Трек не найден", show_alert=True)
             return
-        selected = selected_by_user.setdefault(query.from_user.id, set())
-        if track_id in selected:
-            selected.remove(track_id)
-        else:
-            selected.add(track_id)
+        toggle_selected(query.from_user.id, track_id)
         await show_library(query, query.from_user.id, int(page))
         await query.answer()
 
@@ -405,7 +466,7 @@ async def main():
         if not allowed(query):
             await query.answer()
             return
-        selected_by_user[query.from_user.id] = set()
+        clear_selected(query.from_user.id)
         await show_library(query, query.from_user.id)
         await query.answer("Выбор очищен")
 
@@ -421,7 +482,7 @@ async def main():
 
 
 async def send_export(message: Message, user_id: int, bot: Bot):
-    selected = selected_by_user.setdefault(user_id, set())
+    selected = get_selected_ids(user_id)
     if not selected:
         await message.answer("Сначала выбери треки в разделе «Моя библиотека».")
         return
@@ -438,9 +499,9 @@ async def send_export(message: Message, user_id: int, bot: Bot):
             FSInputFile(zip_path, filename=zip_path.name),
             caption=f"ZIP для MiMusic готов. Треков: {count}. Открой архив на iPhone через MiMusic → Настройки → Импорт из MiMusic Bot.",
         )
+        clear_selected(user_id)
     finally:
         zip_path.unlink(missing_ok=True)
-        selected_by_user[user_id] = set()
 
 
 if __name__ == "__main__":
