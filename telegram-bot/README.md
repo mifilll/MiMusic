@@ -45,7 +45,7 @@ export DATA_DIR="./data"
 python bot.py
 ```
 
-On Windows PowerShell, use `$env:BOT_TOKEN="..."`, `$env:ALLOWED_TELEGRAM_USER_IDS="123456789"`, and `$env:DATA_DIR="./data"`.
+On Windows, the included `run-local.ps1` asks for the token and Telegram user ID, creates `.venv`, installs dependencies, and starts the bot. The token is entered as a secure prompt and is not written to `.env` or another file. Run it from PowerShell with `powershell -ExecutionPolicy Bypass -File .\\run-local.ps1`. Alternatively, set `$env:BOT_TOKEN`, `$env:ALLOWED_TELEGRAM_USER_IDS`, and `$env:DATA_DIR` manually.
 
 A Dockerfile is included. Mount a persistent volume at `/data` and pass the two required environment variables securely. Never commit `.env`, the bot token, or the `data/` directory.
 
