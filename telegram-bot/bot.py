@@ -1,9 +1,7 @@
 import asyncio
 import json
 import logging
-import mimetypes
 import os
-import re
 import sqlite3
 import uuid
 from datetime import datetime, timezone
@@ -363,7 +361,7 @@ async def main():
             await query.answer()
             return
         await query.message.edit_text(
-            "Пришли MP3, M4A, AAC, WAV, AIFF, FLAC, OGG или OPUS. Я прочитаю теги и обложку, а если обложки нет — попробую найти её в каталоге iTunes. Сам аудиофайл должен быть твоим или разрешённым к использованию. Поиск каталога не скачивает музыку.",
+            "Пришли MP3, M4A, AAC, WAV, AIFF или FLAC. Я прочитаю теги и обложку, а если обложки нет — попробую найти её в каталоге iTunes. Сам аудиофайл должен быть твоим или разрешённым к использованию. Поиск каталога не скачивает музыку.",
             reply_markup=menu(),
         )
         await query.answer()
