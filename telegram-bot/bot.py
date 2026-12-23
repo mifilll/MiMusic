@@ -511,7 +511,7 @@ async def main():
             return
         query_text = (message.text or "").partition(" ")[2].strip()
         if not query_text:
-            await message.answer("Напиши запрос после команды, например:\\n/search Daft Punk")
+            await message.answer("Напиши запрос после команды, например:\n/search Daft Punk")
             return
         matches = search_tracks(message.from_user.id, query_text)
         if not matches:
@@ -538,9 +538,9 @@ async def main():
         hours, remainder = divmod(total_seconds, 3600)
         minutes = remainder // 60
         await message.answer(
-            f"Твоя библиотека MiMusic:\\n"
-            f"Треков: {stats['track_count']}\\n"
-            f"Исполнителей: {stats['artist_count']}\\n"
+            f"Твоя библиотека MiMusic:\n"
+            f"Треков: {stats['track_count']}\n"
+            f"Исполнителей: {stats['artist_count']}\n"
             f"Общая длительность: {hours} ч {minutes} мин",
             reply_markup=menu(),
         )
@@ -568,12 +568,12 @@ async def main():
             await query.answer()
             return
         await query.message.edit_text(
-            "Как пользоваться MiMusic Bot:\\n"
-            "• Отправь MP3, M4A, AAC, WAV, AIFF или FLAC — я добавлю его в личную библиотеку.\\n"
-            "• /library — открыть библиотеку, выбрать треки или удалить ненужные.\\n"
-            "• /search запрос — найти трек по названию, исполнителю или альбому.\\n"
-            "• /stats — посмотреть количество треков, исполнителей и общее время музыки.\\n"
-            "• /export — собрать ZIP из выбранных треков.\\n\\n"
+            "Как пользоваться MiMusic Bot:\n"
+            "• Отправь MP3, M4A, AAC, WAV, AIFF или FLAC — я добавлю его в личную библиотеку.\n"
+            "• /library — открыть библиотеку, выбрать треки или удалить ненужные.\n"
+            "• /search запрос — найти трек по названию, исполнителю или альбому.\n"
+            "• /stats — посмотреть количество треков, исполнителей и общее время музыки.\n"
+            "• /export — собрать ZIP из выбранных треков.\n\n"
             "Я читаю встроенные теги и обложки; если обложки нет, могу найти её в iTunes. Это поиск обложки, а не скачивание аудио. Отправляй только музыку, которую имеешь право использовать.",
             reply_markup=menu(),
         )
